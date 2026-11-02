@@ -314,9 +314,10 @@ if [[ "${1:-}" == "--flutter" ]]; then
 fi
 
 echo ""
+TOTAL_CONTROL_LEAKS="${CONTROL_LEAKS:-$CONTROL_FOUND}"
 echo -e "${BOLD}${CYAN}══════════════════════════════════════════════════════════════${RESET}"
 echo -e "${BOLD}BENCHMARK RESULTS SUMMARY:${RESET}"
-echo -e "  • Control Target (Standard Enum) : ${YELLOW}LEAKED identifier strings into AOT binary${RESET}"
+echo -e "  • Control Target (Standard Enum) : ${YELLOW}LEAKED $TOTAL_CONTROL_LEAKS identifier string(s) into binary${RESET}"
 if [[ "$STEALTH_FAIL" -gt 0 ]]; then
   echo -e "  • Stealth Target (@StealthEnum)  : ${RED}$STEALTH_FAIL string(s) leaked into binary${RESET} (${GREEN}$STEALTH_PASS passed${RESET})"
   echo -e "  • Leaked Identifiers             : ${RED}$STEALTH_FAIL strings found in stealth binary${RESET}"

@@ -56,7 +56,7 @@ Or pass it dynamically via the `STEALTH_ENUM_KEY` environment variable in CI:
 
 ```bash
 # Recommended CI guard to enforce key strength and reject placeholders:
-[[ "${STEALTH_ENUM_KEY:-}" =~ ^[A-Za-z0-9_-]{32,}$ ]] || { echo "weak or missing key"; exit 1; }
+[[ "${STEALTH_ENUM_KEY:-}" =~ ^[A-Za-z0-9+/=_-]{32,}$ ]] || { echo "weak or missing key"; exit 1; }
 LOWER_KEY="$(echo "${STEALTH_ENUM_KEY:-}" | tr '[:upper:]' '[:lower:]')"
 case "$LOWER_KEY" in *replace*|*example*|*your*|*change*|*secret*) echo "placeholder-looking key: $STEALTH_ENUM_KEY"; exit 1;; esac
 

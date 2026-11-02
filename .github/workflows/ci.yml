@@ -47,13 +47,17 @@ jobs:
         run: |
           # 1. Verify valid generated secret key passes both guards
           TEST_KEY="$(python3 -c 'import secrets;print(secrets.token_urlsafe(24))')"
-          [[ "${TEST_KEY:-}" =~ ^[A-Za-z0-9_-]{32,}$ ]] || { echo "Valid secret key unexpectedly failed regex guard"; exit 1; }
+          [[ "${TEST_KEY:-}" =~ ^[A-Za-z0-9+/=_-]{32,}$ ]] || { echo "Valid secret key unexpectedly failed regex guard"; exit 1; }
           LOWER_TEST_KEY="$(echo "$TEST_KEY" | tr '[:upper:]' '[:lower:]')"
           case "$LOWER_TEST_KEY" in *replace*|*example*|*your*|*change*|*secret*) echo "Valid random key unexpectedly flagged as placeholder"; exit 1;; esac
 
+          # 1b. Verify standard Base64 keys (e.g. from openssl rand -base64 32) pass regex
+          B64_KEY="dGVzdF9zdGFuZGFyZF9iYXNlNjRfa2V5XzEyMzQ1Njc4OTAxMjM="
+          [[ "${B64_KEY:-}" =~ ^[A-Za-z0-9+/=_-]{32,}$ ]] || { echo "Standard base64 key unexpectedly failed regex guard"; exit 1; }
+
           # 2. Verify short/weak key fails regex guard
           WEAK_KEY="short_weak_key_123"
-          if [[ "${WEAK_KEY:-}" =~ ^[A-Za-z0-9_-]{32,}$ ]]; then
+          if [[ "${WEAK_KEY:-}" =~ ^[A-Za-z0-9+/=_-]{32,}$ ]]; then
             echo "Weak key unexpectedly passed regex guard"; exit 1;
           fi
 
