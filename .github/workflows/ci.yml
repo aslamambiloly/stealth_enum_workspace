@@ -42,18 +42,33 @@ jobs:
           dart pub get
           dart test
 
-      - name: Verify Secret Key Strength Guard
+      - name: Verify Secret Key Strength & Placeholder Guard
         shell: bash
         run: |
-          # Verify documented CI regex guard in bash
+          # 1. Verify valid generated secret key passes both guards
           TEST_KEY="$(python3 -c 'import secrets;print(secrets.token_urlsafe(24))')"
           [[ "${TEST_KEY:-}" =~ ^[A-Za-z0-9_-]{32,}$ ]] || { echo "Valid secret key unexpectedly failed regex guard"; exit 1; }
-          # Verify weak key fails guard
+          LOWER_TEST_KEY="$(echo "$TEST_KEY" | tr '[:upper:]' '[:lower:]')"
+          case "$LOWER_TEST_KEY" in *replace*|*example*|*your*|*change*|*secret*) echo "Valid random key unexpectedly flagged as placeholder"; exit 1;; esac
+
+          # 2. Verify short/weak key fails regex guard
           WEAK_KEY="short_weak_key_123"
           if [[ "${WEAK_KEY:-}" =~ ^[A-Za-z0-9_-]{32,}$ ]]; then
             echo "Weak key unexpectedly passed regex guard"; exit 1;
           fi
-          echo "Secret key CI regex guard verified."
+
+          # 3. Verify derivative placeholder key fails placeholder guard even if length >= 32
+          PLACEHOLDER_KEY="REPLACE_WITH_SECRET_KEY_FOR_PROD"
+          LOWER_PH="$(echo "$PLACEHOLDER_KEY" | tr '[:upper:]' '[:lower:]')"
+          case "$LOWER_PH" in
+            *replace*|*example*|*your*|*change*|*secret*)
+              # Expected to be caught
+              ;;
+            *)
+              echo "Derivative placeholder key unexpectedly passed guard"; exit 1;
+              ;;
+          esac
+          echo "Secret key CI strength and placeholder guards verified."
 
       - name: Verify build_runner code generation
         run: |

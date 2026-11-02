@@ -57,7 +57,20 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
     'your-project-secret-salt-here-or-env',
     'YOUR_HIGH_ENTROPY_BUILD_SECRET',
     'REPLACE_WITH_SECRET',
+    'REPLACE_WITH_YOUR_SECRET',
+    'CHANGEME',
+    'CHANGE_ME',
   };
+
+  static const List<String> _placeholderPatterns = [
+    'replace_with_secret',
+    'replace-with-secret',
+    'your-project-secret',
+    'your_project_secret',
+    'your_high_entropy_build_secret',
+    'change_me',
+    'changeme',
+  ];
 
   @override
   dynamic generateForAnnotatedElement(
@@ -133,11 +146,15 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
       if (keyOverride != null) {
         final normalizedKey = keyOverride.trim().toLowerCase();
         final isPlaceholder = _publicPlaceholders
-            .any((p) => p.trim().toLowerCase() == normalizedKey);
+                .any((p) => p.trim().toLowerCase() == normalizedKey) ||
+            _placeholderPatterns
+                .any((pattern) => normalizedKey.contains(pattern)) ||
+            normalizedKey.startsWith('replace_with_') ||
+            normalizedKey.startsWith('replace-with-');
         if (isPlaceholder) {
           throw InvalidGenerationSourceError(
-            'Enum "$publicName" is configured with a documented public placeholder key ("$keyOverride").\n'
-            'Do not use README/documentation example keys in actual code. '
+            'Enum "$publicName" is configured with a documented public placeholder or example key ("$keyOverride").\n'
+            'Do not use README/documentation example keys or derivative placeholders in actual code. '
             'Generate a private random key: python3 -c "import secrets;print(secrets.token_urlsafe(24))"',
             element: element,
             todo:

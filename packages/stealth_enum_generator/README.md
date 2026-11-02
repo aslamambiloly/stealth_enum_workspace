@@ -23,11 +23,11 @@ Add `stealth_enum_generator` to your `dev_dependencies` alongside `build_runner`
 
 ```yaml
 dependencies:
-  stealth_enum: ^2.2.6
+  stealth_enum: ^2.2.7
 
 dev_dependencies:
   build_runner: ^2.4.0
-  stealth_enum_generator: ^2.2.6
+  stealth_enum_generator: ^2.2.7
 ```
 
 Then run:
@@ -55,8 +55,10 @@ targets:
 Or pass it dynamically via the `STEALTH_ENUM_KEY` environment variable in CI:
 
 ```bash
-# Recommended CI guard to enforce key strength before running build_runner:
+# Recommended CI guard to enforce key strength and reject placeholders:
 [[ "${STEALTH_ENUM_KEY:-}" =~ ^[A-Za-z0-9_-]{32,}$ ]] || { echo "weak or missing key"; exit 1; }
+LOWER_KEY="$(echo "${STEALTH_ENUM_KEY:-}" | tr '[:upper:]' '[:lower:]')"
+case "$LOWER_KEY" in *replace*|*example*|*your*|*change*|*secret*) echo "placeholder-looking key: $STEALTH_ENUM_KEY"; exit 1;; esac
 
 export STEALTH_ENUM_KEY
 export STEALTH_ENUM_REQUIRE_KEY="1"  # Guarantees CI fails if key is missing or under 24 chars
@@ -65,7 +67,7 @@ dart run build_runner build --delete-conflicting-outputs
 
 > [!CAUTION]
 > **Enforce `require_key: true` in CI & Placeholder Protection:**
-> Documented public placeholders (like `'your-project-secret-salt-here-or-env'` or `'YOUR_HIGH_ENTROPY_BUILD_SECRET'`) are rejected by the generator at build time. When `require_key` is enabled, keys shorter than 24 characters will fail the build with an error.
+> Documented public placeholders and derivative patterns (such as `'REPLACE_WITH_SECRET'`, `'REPLACE_WITH_SECRET_KEY_FOR_PROD'`, `'your-project-secret-salt-here-or-env'`, or `'YOUR_HIGH_ENTROPY_BUILD_SECRET'`) are strictly rejected by the generator at compile time. When `require_key` is enabled, keys shorter than 24 characters will fail the build with an error.
 
 > [!NOTE]
 > `build_runner` does not track changes in environment variables automatically across runs. After changing or rotating keys, run `dart run build_runner clean`.

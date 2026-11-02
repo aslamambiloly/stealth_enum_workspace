@@ -1,3 +1,11 @@
+## 2.2.7
+
+### Hardening & Portability
+* **CI Secret Key Guard & Placeholder Rejection**: Hardened CI secret key strength step with POSIX-portable lowercase casing (`tr '[:upper:]' '[:lower:]'`) to prevent bash substitution syntax errors across platforms. Added derivative placeholder pattern checking to prevent example keys in production builds.
+* **AOT Verifier Verdict Precedence**: Refined empirical AOT verification script (`scripts/verify_aot_strings.sh`) so that failure detection strictly precedes zero-pass checks, and leak summary tables accurately report detected leaks without conflicting zero-leak claims.
+* **Documentation & Examples**: Updated LLM references and examples to use high-entropy 32-bit hex constants (`>= 0x10000000`).
+* **Zero Constant Churn**: 100% constant value backwards compatible with 2.2.0 through 2.2.6.
+
 ## 2.2.6
 
 ### Hardening & Verifier Integrity

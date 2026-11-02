@@ -146,11 +146,11 @@ Add `stealth_enum` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  stealth_enum: ^2.2.6
+  stealth_enum: ^2.2.7
 
 dev_dependencies:
   build_runner: ^2.4.0
-  stealth_enum_generator: ^2.2.6
+  stealth_enum_generator: ^2.2.7
 ```
 
 Then run:
@@ -575,8 +575,10 @@ targets:
 Or pass it dynamically in CI via the `STEALTH_ENUM_KEY` environment variable without committing the secret to source control:
 
 ```bash
-# Recommended CI guard to enforce high entropy before build:
+# Recommended CI guard to enforce high entropy and reject placeholders before build:
 [[ "${STEALTH_ENUM_KEY:-}" =~ ^[A-Za-z0-9_-]{32,}$ ]] || { echo "weak or missing key"; exit 1; }
+LOWER_KEY="$(echo "${STEALTH_ENUM_KEY:-}" | tr '[:upper:]' '[:lower:]')"
+case "$LOWER_KEY" in *replace*|*example*|*your*|*change*|*secret*) echo "placeholder-looking key: $STEALTH_ENUM_KEY"; exit 1;; esac
 
 export STEALTH_ENUM_KEY
 export STEALTH_ENUM_REQUIRE_KEY="1"  # Guarantees CI fails if secret is missing or under 24 chars
@@ -586,7 +588,7 @@ dart run build_runner build --delete-conflicting-outputs
 > [!CAUTION]
 > **Enforce `require_key: true` in CI & Placeholder Rejection:**
 > - If an unset CI secret evaluates to an empty string (`""`), unkeyed builds will fall back to the public default salt with a compile-time warning. Setting `require_key: true` or `STEALTH_ENUM_REQUIRE_KEY="1"` ensures your CI pipeline immediately fails hard if the secret key is missing or under 24 characters.
-> - Documented public placeholders (such as `'your-project-secret-salt-here-or-env'` and `'YOUR_HIGH_ENTROPY_BUILD_SECRET'`) are explicitly rejected at compile time to prevent accidental public key usage.
+> - Documented public placeholders and derivative patterns (such as `'REPLACE_WITH_SECRET'`, `'REPLACE_WITH_SECRET_KEY_FOR_PROD'`, `'your-project-secret-salt-here-or-env'`, and `'YOUR_HIGH_ENTROPY_BUILD_SECRET'`) are explicitly rejected at compile time to prevent accidental public placeholder key usage.
 
 > [!NOTE]
 > **Build Caching Notice:**

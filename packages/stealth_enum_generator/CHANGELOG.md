@@ -1,3 +1,11 @@
+## 2.2.7
+
+### Security & Hardening
+* **Derivative Placeholder Key Rejection**: Enhanced compile-time placeholder detection to reject derivative and prefix variations (such as `REPLACE_WITH_SECRET_KEY_FOR_PROD`, `change_me_before_release`, `replace_with_*`, `replace-with-*`), preventing example keys from slipping through length checks in production builds.
+* **Builder Configuration Tests**: Added direct unit tests validating that `packages/stealth_enum_generator/build.yaml` declares the `stealth_enum` builder factory and options correctly.
+* **AOT Verifier Verdict Precedence**: Refined empirical AOT benchmark script (`scripts/verify_aot_strings.sh`) to ensure strict failure reporting over zero-pass checks and accurate summary output when leaks occur.
+* **Zero Constant Churn**: 100% constant value backwards compatible with 2.2.0 through 2.2.6.
+
 ## 2.2.6
 
 ### Hardening & Verifier Integrity

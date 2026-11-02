@@ -317,23 +317,25 @@ echo ""
 echo -e "${BOLD}${CYAN}══════════════════════════════════════════════════════════════${RESET}"
 echo -e "${BOLD}BENCHMARK RESULTS SUMMARY:${RESET}"
 echo -e "  • Control Target (Standard Enum) : ${YELLOW}LEAKED identifier strings into AOT binary${RESET}"
-echo -e "  • Stealth Target (@StealthEnum)  : ${GREEN}$STEALTH_PASS strings confirmed absent (0 leaks)${RESET}"
 if [[ "$STEALTH_FAIL" -gt 0 ]]; then
+  echo -e "  • Stealth Target (@StealthEnum)  : ${RED}$STEALTH_FAIL string(s) leaked into binary${RESET} (${GREEN}$STEALTH_PASS passed${RESET})"
   echo -e "  • Leaked Identifiers             : ${RED}$STEALTH_FAIL strings found in stealth binary${RESET}"
+else
+  echo -e "  • Stealth Target (@StealthEnum)  : ${GREEN}0 LEAKS — all $STEALTH_PASS identifiers erased${RESET}"
 fi
 echo -e "${BOLD}${CYAN}══════════════════════════════════════════════════════════════${RESET}"
 echo ""
+
+if [[ "$STEALTH_FAIL" -gt 0 ]]; then
+  echo -e "${BOLD}${RED}✗ VERIFICATION FAILED: $STEALTH_FAIL sensitive string(s) leaked into stealth binary.${RESET}"
+  exit 1
+fi
 
 if [[ "$STEALTH_PASS" -eq 0 ]]; then
   echo -e "${BOLD}${RED}UNVERIFIED: Nothing verified (0 strings passed).${RESET}"
   exit 1
 fi
 
-if [ "$STEALTH_FAIL" -eq 0 ]; then
-  echo -e "${BOLD}${GREEN}✓ ALL EMPIRICAL AOT TESTS PASSED.${RESET}"
-  echo -e "  @StealthEnum completely eliminates enum identifier metadata from AOT binaries."
-  exit 0
-else
-  echo -e "${BOLD}${RED}✗ $STEALTH_FAIL CHECKS FAILED.${RESET}"
-  exit 1
-fi
+echo -e "${BOLD}${GREEN}✓ ALL EMPIRICAL AOT TESTS PASSED.${RESET}"
+echo -e "  @StealthEnum completely eliminates enum identifier metadata from AOT binaries."
+exit 0

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:build/build.dart';
 import 'package:build_test/build_test.dart';
 import 'package:crypto/crypto.dart';
@@ -819,7 +820,7 @@ enum _SeededWarn { a }
     });
 
     test(
-        'rejects documented public placeholder keys (including case-insensitive and trimmed)',
+        'rejects documented public placeholder and derivative keys (case-insensitive and trimmed)',
         () async {
       final logs = <String>[];
       await testBuilder(
@@ -841,13 +842,56 @@ part 'placeholder2.g.dart';
 @StealthEnum(key: '  replace_with_secret  ')
 enum _Placeholder2 { a }
 ''',
+          'a|lib/placeholder3.dart': '''
+import 'package:stealth_enum/stealth_enum.dart';
+
+part 'placeholder3.g.dart';
+
+@StealthEnum(key: 'REPLACE_WITH_SECRET_KEY_FOR_PROD')
+enum _Placeholder3 { a }
+''',
+          'a|lib/placeholder4.dart': '''
+import 'package:stealth_enum/stealth_enum.dart';
+
+part 'placeholder4.g.dart';
+
+@StealthEnum(key: 'change_me_before_release')
+enum _Placeholder4 { a }
+''',
         }),
         outputs: {},
         onLog: (LogRecord record) => logs.add(record.message),
       );
       expect(
-        logs.where((msg) => msg.contains('documented public placeholder key')),
-        hasLength(2),
+        logs.where((msg) => msg.contains('documented public placeholder')),
+        hasLength(4),
+      );
+    });
+
+    test(
+        'rejects placeholder key configured via builder options (build.yaml)',
+        () async {
+      final logs = <String>[];
+      await testBuilder(
+        stealthEnumBuilder(const BuilderOptions({
+          'key': 'REPLACE_WITH_SECRET_FOR_PROD',
+        })),
+        _withSources({
+          'a|lib/builder_ph.dart': '''
+import 'package:stealth_enum/stealth_enum.dart';
+
+part 'builder_ph.g.dart';
+
+@StealthEnum()
+enum _BuilderPh { a }
+''',
+        }),
+        outputs: {},
+        onLog: (LogRecord record) => logs.add(record.message),
+      );
+      expect(
+        logs,
+        anyElement(contains('documented public placeholder or example key')),
       );
     });
 
@@ -923,6 +967,24 @@ enum _Status { pending, done }
           ),
         },
       );
+    });
+
+    test(
+        'packages/stealth_enum_generator/build.yaml correctly declares stealth_enum builder',
+        () {
+      final buildYamlFile = File('build.yaml');
+      expect(buildYamlFile.existsSync(), isTrue);
+      final yaml = loadYaml(buildYamlFile.readAsStringSync()) as Map;
+      final builders = yaml['builders'] as Map;
+      expect(builders.containsKey('stealth_enum'), isTrue);
+      final stealthBuilder = builders['stealth_enum'] as Map;
+      expect(stealthBuilder['import'],
+          equals('package:stealth_enum_generator/src/builder.dart'));
+      expect(stealthBuilder['builder_factories'],
+          contains('stealthEnumBuilder'));
+      expect(stealthBuilder['auto_apply'], equals('dependents'));
+      expect(stealthBuilder['applies_builders'],
+          contains('source_gen|combining_builder'));
     });
   });
 }

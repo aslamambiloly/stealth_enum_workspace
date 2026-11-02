@@ -399,14 +399,14 @@ packages:
       path: "../packages/stealth_enum"
       relative: true
     source: path
-    version: "2.0.1"
+    version: "2.2.7"
   stealth_enum_generator:
     dependency: "direct dev"
     description:
       path: "../packages/stealth_enum_generator"
       relative: true
     source: path
-    version: "2.0.1"
+    version: "2.2.7"
   stream_channel:
     dependency: transitive
     description:
