@@ -1,3 +1,21 @@
+## 3.0.0
+
+### Major Release: Drop-In Standard Enum Ergonomics, Enhanced Enums & Zero Lock-In
+
+* **Full Enhanced-Enum Parity**: `@StealthEnum` private enums now support `final` instance fields, `const` constructors, custom getters, instance methods, operators, static constants/methods, and factory constructors. Constant fields are synthesized into `@pragma('vm:prefer-inline')` switches on the generated extension type, and exhaustive switches inside custom methods automatically receive fail-closed fallbacks.
+* **XOR-Obfuscated String Fields (`obfuscateStringFields: true`)**: Compile-time `String` fields on enhanced enums are stored as HMAC-keyed XOR integer byte arrays by default so plain-text strings stay out of the AOT Object Pool (`pp.txt`).
+* **Standard Enum API Names**:
+  * **`.index`** (`generateIndex: true` default): Declaration-order integer index (`0, 1, 2...`), completely tree-shaken from release binaries unless called.
+  * **`.debugName`** (`generateDebugName: true` default): Wrapped in `assert(...)` so debug/test builds print readable variant names while release/profile AOT binaries completely strip the string table and return hex (`0x...`).
+  * **`.name` & `values.byName()` / `tryByName()` / `asNameMap()`** (`generateName: true`, default `false`): Stored as HMAC-keyed XOR byte arrays (`obfuscateNames: true` by default) for zero plain-text identifiers in `strings` / Blutter `pp.txt`.
+  * **`toJsonValue(T)`**: Static serializer matching `toJson()` for zero-boilerplate `@JsonKey(fromJson: T.fromJson, toJson: T.toJsonValue)` integration with `json_serializable` / `freezed`.
+* **Legacy Compatibility**: `generateLabel` continues working for 2.x callers, while `generateName: true` (XOR-obfuscated) is now recommended instead.
+* **Zero Constant Churn**: HMAC-SHA256 value derivation remains 100% identical to 2.2.0–2.2.7.
+
+### Breaking Changes
+* **Expanded Reserved Member Names**: `index`, `name`, `debugName`, and `toJsonValue` are now reserved alongside `when`, `maybeWhen`, `rawValue`, `values`, `isValid`, `fromRawValue`, `tryFromRawValue`, `fromJson`, `toJson`, `label`, `byLabel`, and `orElse` (aligning with standard Dart `enum` restrictions).
+* Requires `stealth_enum_generator: ^3.0.0`.
+
 ## 2.2.7
 
 ### Hardening & Portability

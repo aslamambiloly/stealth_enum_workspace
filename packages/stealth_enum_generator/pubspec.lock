@@ -314,7 +314,7 @@ packages:
     source: hosted
     version: "3.0.0"
   path:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: path
       sha256: "75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5"
@@ -421,10 +421,10 @@ packages:
     dependency: "direct main"
     description:
       name: stealth_enum
-      sha256: "4bc8bdd0151c1b4fc04464101c10b610e8943ef569a5b2260b93c70c026a6a9b"
+      sha256: b4ff80161b380e9f0abbcbdefe61c930db2be062f290c00de738cba0e4cd481b
       url: "https://pub.dev"
     source: hosted
-    version: "2.2.6"
+    version: "3.0.0"
   stream_channel:
     dependency: transitive
     description:

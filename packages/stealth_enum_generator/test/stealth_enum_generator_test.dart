@@ -868,8 +868,7 @@ enum _Placeholder4 { a }
       );
     });
 
-    test(
-        'rejects placeholder key configured via builder options (build.yaml)',
+    test('rejects placeholder key configured via builder options (build.yaml)',
         () async {
       final logs = <String>[];
       await testBuilder(
@@ -980,8 +979,8 @@ enum _Status { pending, done }
       final stealthBuilder = builders['stealth_enum'] as Map;
       expect(stealthBuilder['import'],
           equals('package:stealth_enum_generator/src/builder.dart'));
-      expect(stealthBuilder['builder_factories'],
-          contains('stealthEnumBuilder'));
+      expect(
+          stealthBuilder['builder_factories'], contains('stealthEnumBuilder'));
       expect(stealthBuilder['auto_apply'], equals('dependents'));
       expect(stealthBuilder['applies_builders'],
           contains('source_gen|combining_builder'));

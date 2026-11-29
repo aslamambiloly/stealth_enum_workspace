@@ -1,3 +1,21 @@
+## 3.0.0
+
+### Major Release: Enhanced Enums, XOR `.name` / `byName()`, `.index`, `.debugName` & CLI Tooling
+
+* **Enhanced Enum Extraction & Synthesis (`EnhancedEnumExtractor`)**: Evaluates compile-time `final` instance fields via `DartObject`, XOR-obfuscates `String` fields (`obfuscateStringFields: true`), copies static members and factory constructors, rewrites internal self-references, and automatically injects fail-closed fallbacks into exhaustive internal `switch` blocks.
+* **XOR String Obfuscation (`StealthXorObfuscator`)**: Implements HMAC-SHA256 keyed UTF-16 XOR byte-array encoding and zero-allocation `byName` matching (`_$xorDecode`, `_$xorMatch`) for `generateName: true` and enhanced `String` fields.
+* **Standard Enum Ergonomics**: Generates `.index`, `assert()`-guarded `.debugName`, `toJsonValue(T)`, and `Iterable<T>` extensions (`byName`, `tryByName`, `asNameMap`).
+* **AST-Powered CLI Suite**:
+  * `dart run stealth_enum_generator:migrate`: Converts standard public Dart `enum`s into `@StealthEnum` private enums, auto-detects `.name`/`byName()` usage, and protects existing `switch` blocks with fail-closed defaults (or `--use-when`).
+  * `dart run stealth_enum_generator:revert`: Cleanly reverts `@StealthEnum` back to standalone Dart `enum`s (default self-contained enhanced enums with zero dependencies, or `--plain` with `.when()` → `switch` codemod) and deletes unshared `.g.dart` parts.
+  * `dart run stealth_enum_generator:check`: Static verifier catching missing variants in fail-closed native `switch` statements/expressions and auditing `--strict-strings` leaks.
+* **New Builder Security Guard**: Added `forbid_plaintext_strings: true` (`STEALTH_ENUM_FORBID_PLAINTEXT="1"`) to fail builds using `generateLabel: true`, `obfuscateNames: false`, or `obfuscateStringFields: false`.
+* **Zero Constant Churn**: 100% identical HMAC-SHA256 hex constant derivation to 2.2.0–2.2.7.
+
+### Breaking Changes
+* Requires `stealth_enum: ">=3.0.0 <4.0.0"`.
+* Reserves `index`, `name`, `debugName`, and `toJsonValue` against enum constant collisions.
+
 ## 2.2.7
 
 ### Security & Hardening

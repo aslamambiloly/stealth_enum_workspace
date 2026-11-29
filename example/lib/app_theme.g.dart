@@ -35,6 +35,9 @@ extension type const AppTheme._(int rawValue) {
   /// Integer serialization leaks zero string identifiers into compiled AOT binaries.
   int toJson() => rawValue;
 
+  /// Static serializer compatible with `@JsonKey(toJson: AppTheme.toJsonValue)`.
+  static int toJsonValue(AppTheme value) => value.rawValue;
+
   /// Deserializes an integer [rawValue] into a [AppTheme], returning `null` on unknown value.
   static AppTheme? fromJson(int rawValue) => tryFromRawValue(rawValue);
 
@@ -44,6 +47,35 @@ extension type const AppTheme._(int rawValue) {
     dark,
     system,
   ];
+
+  /// Zero-based declaration index of this [AppTheme] constant.
+  ///
+  /// Completely tree-shaken from compiled AOT binaries unless called.
+  @pragma('vm:prefer-inline')
+  int get index => switch (rawValue) {
+        0x2A2A80DD => 0,
+        0x1017DFC2 => 1,
+        0x4D227268 => 2,
+        _ => throw StateError(''),
+      };
+
+  /// Human-readable variant name in debug/test builds; hex string in release.
+  ///
+  /// Wrapped in `assert()` so Dart AOT strips all variant strings from release binaries.
+  String get debugName {
+    var resolved = '';
+    assert(() {
+      resolved = switch (rawValue) {
+        0x2A2A80DD => 'light',
+        0x1017DFC2 => 'dark',
+        0x4D227268 => 'system',
+        _ => 'unknown',
+      };
+      return true;
+    }());
+    if (resolved.isNotEmpty) return resolved;
+    return '0x${rawValue.toRadixString(16).toUpperCase().padLeft(8, '0')}';
+  }
 
   // ─────────────────────────────────────────────────────────────────────────
   // Label Ergonomics (generateLabel: true)

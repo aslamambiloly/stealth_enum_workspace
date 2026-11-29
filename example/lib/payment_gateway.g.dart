@@ -35,6 +35,9 @@ extension type const PaymentGateway._(int rawValue) {
   /// Integer serialization leaks zero string identifiers into compiled AOT binaries.
   int toJson() => rawValue;
 
+  /// Static serializer compatible with `@JsonKey(toJson: PaymentGateway.toJsonValue)`.
+  static int toJsonValue(PaymentGateway value) => value.rawValue;
+
   /// Deserializes an integer [rawValue] into a [PaymentGateway], returning `null` on unknown value.
   static PaymentGateway? fromJson(int rawValue) => tryFromRawValue(rawValue);
 
@@ -44,6 +47,35 @@ extension type const PaymentGateway._(int rawValue) {
     applePay,
     googlePay,
   ];
+
+  /// Zero-based declaration index of this [PaymentGateway] constant.
+  ///
+  /// Completely tree-shaken from compiled AOT binaries unless called.
+  @pragma('vm:prefer-inline')
+  int get index => switch (rawValue) {
+        0x10000001 => 0,
+        0x20000002 => 1,
+        0x30000003 => 2,
+        _ => throw StateError(''),
+      };
+
+  /// Human-readable variant name in debug/test builds; hex string in release.
+  ///
+  /// Wrapped in `assert()` so Dart AOT strips all variant strings from release binaries.
+  String get debugName {
+    var resolved = '';
+    assert(() {
+      resolved = switch (rawValue) {
+        0x10000001 => 'stripe',
+        0x20000002 => 'applePay',
+        0x30000003 => 'googlePay',
+        _ => 'unknown',
+      };
+      return true;
+    }());
+    if (resolved.isNotEmpty) return resolved;
+    return '0x${rawValue.toRadixString(16).toUpperCase().padLeft(8, '0')}';
+  }
 
   /// Exhaustive pattern matching across all variants.
   ///

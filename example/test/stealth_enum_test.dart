@@ -3,6 +3,7 @@ import 'package:test/test.dart';
 // The extension types are generated as `part of` these files.
 // Importing the parent files gives us access to SecurityClearance and SubscriptionStatus.
 import 'package:stealth_enum_example/app_theme.dart';
+import 'package:stealth_enum_example/membership_tier.dart';
 import 'package:stealth_enum_example/payment_gateway.dart';
 import 'package:stealth_enum_example/security_clearance.dart';
 import 'package:stealth_enum_example/subscription_status.dart';
@@ -390,6 +391,97 @@ void main() {
           orElse: () => 'other',
         ),
         equals('other'),
+      );
+    });
+  });
+
+  group('v3.0.0 Parity (.index, .debugName, toJsonValue)', () {
+    test('.index returns declaration order 0..n-1 and fails closed', () {
+      expect(SecurityClearance.guest.index, equals(0));
+      expect(SecurityClearance.operator.index, equals(1));
+      expect(SecurityClearance.admin.index, equals(2));
+      expect(SecurityClearance.superAdmin.index, equals(3));
+      expect(
+        () => SecurityClearance.fromRawValue(0x99999999).index,
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('.debugName returns readable names in test/debug mode', () {
+      expect(SecurityClearance.guest.debugName, equals('guest'));
+      expect(SecurityClearance.superAdmin.debugName, equals('superAdmin'));
+      expect(
+        SecurityClearance.fromRawValue(0x99999999).debugName,
+        equals('unknown'),
+      );
+    });
+
+    test('toJsonValue static helper matches instance toJson()', () {
+      expect(
+        SecurityClearance.toJsonValue(SecurityClearance.admin),
+        equals(SecurityClearance.admin.toJson()),
+      );
+    });
+  });
+
+  group('MembershipTier (v3.0.0 Enhanced Enum + XOR .name & byName)', () {
+    test('enhanced final fields and static constants evaluate accurately', () {
+      expect(MembershipTier.annualMonths, equals(12));
+      expect(MembershipTier.free.priceCents, equals(0));
+      expect(MembershipTier.free.isPaid, isFalse);
+      expect(MembershipTier.pro.priceCents, equals(999));
+      expect(MembershipTier.pro.isPaid, isTrue);
+      expect(MembershipTier.enterprise.priceCents, equals(4999));
+    });
+
+    test('XOR-obfuscated String fields decode accurately at runtime', () {
+      expect(MembershipTier.free.badgeCode, equals('zqCanaryBadgeFree'));
+      expect(MembershipTier.pro.badgeCode, equals('zqCanaryBadgePro'));
+      expect(
+        MembershipTier.enterprise.badgeCode,
+        equals('zqCanaryBadgeEnterprise'),
+      );
+    });
+
+    test('custom getters and methods (including internal switch) work', () {
+      expect(MembershipTier.free.isEnterprise, isFalse);
+      expect(MembershipTier.enterprise.isEnterprise, isTrue);
+      expect(MembershipTier.pro.annualCents(), equals(9590));
+      expect(MembershipTier.pro.annualCents(0), equals(11988));
+      expect(MembershipTier.free.tierHeadline(), equals('Starter'));
+      expect(MembershipTier.pro.tierHeadline(), equals('Professional'));
+      expect(MembershipTier.enterprise.tierHeadline(), equals('Enterprise'));
+      expect(
+        () => MembershipTier.fromRawValue(0x11111111).tierHeadline(),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('XOR-obfuscated .name, byName, tryByName, and asNameMap work', () {
+      expect(MembershipTier.free.name, equals('free'));
+      expect(MembershipTier.pro.name, equals('pro'));
+      expect(MembershipTier.enterprise.name, equals('enterprise'));
+
+      expect(
+        MembershipTier.values.byName('pro'),
+        equals(MembershipTier.pro),
+      );
+      expect(
+        () => MembershipTier.values.byName('nonexistent'),
+        throwsArgumentError,
+      );
+      expect(
+        MembershipTier.values.tryByName('enterprise'),
+        equals(MembershipTier.enterprise),
+      );
+      expect(MembershipTier.values.tryByName('nonexistent'), isNull);
+      expect(
+        MembershipTier.values.asNameMap(),
+        equals({
+          'free': MembershipTier.free,
+          'pro': MembershipTier.pro,
+          'enterprise': MembershipTier.enterprise,
+        }),
       );
     });
   });

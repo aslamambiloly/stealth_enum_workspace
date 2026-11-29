@@ -6,9 +6,15 @@ void main() {
     test('default constructor sets default values', () {
       const annotation = StealthEnum();
       expect(annotation.seed, isNull);
+      expect(annotation.key, isNull);
       expect(annotation.generateWhen, isTrue);
       expect(annotation.name, isNull);
       expect(annotation.generateLabel, isFalse);
+      expect(annotation.generateIndex, isTrue);
+      expect(annotation.generateName, isFalse);
+      expect(annotation.obfuscateNames, isTrue);
+      expect(annotation.generateDebugName, isTrue);
+      expect(annotation.obfuscateStringFields, isTrue);
     });
 
     test('custom values are stored correctly', () {
@@ -17,12 +23,22 @@ void main() {
         key: 'project_secret_salt',
         generateWhen: false,
         name: 'CustomStatus',
+        generateIndex: false,
+        generateName: true,
+        obfuscateNames: false,
+        generateDebugName: false,
+        obfuscateStringFields: false,
       );
       expect(annotation.seed, equals(12345));
       expect(annotation.key, equals('project_secret_salt'));
       expect(annotation.generateWhen, isFalse);
       expect(annotation.name, equals('CustomStatus'));
       expect(annotation.generateLabel, isFalse);
+      expect(annotation.generateIndex, isFalse);
+      expect(annotation.generateName, isTrue);
+      expect(annotation.obfuscateNames, isFalse);
+      expect(annotation.generateDebugName, isFalse);
+      expect(annotation.obfuscateStringFields, isFalse);
     });
 
     test('generateLabel: true is stored correctly', () {

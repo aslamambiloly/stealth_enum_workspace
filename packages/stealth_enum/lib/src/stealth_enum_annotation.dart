@@ -11,6 +11,15 @@ import 'package:meta/meta_meta.dart';
 /// The generated `extension type` compiles directly to raw `int` comparisons —
 /// no class, no strings, no metadata in the binary.
 ///
+/// ### Enhanced Enums & Standard Ergonomics (v3.0+)
+/// You can declare `final` fields, `const` constructors, custom getters,
+/// instance methods, and static members directly on your private enum — they
+/// are automatically synthesized onto the generated extension type.
+///
+/// Standard enum members such as `.index`, `.debugName` (stripped in release
+/// builds), and optional XOR-obfuscated `.name` / `values.byName()` are also
+/// supported so migration from standard Dart enums requires minimal changes.
+///
 /// ### Example
 /// ```dart
 /// import 'package:stealth_enum/stealth_enum.dart';
@@ -18,12 +27,23 @@ import 'package:meta/meta_meta.dart';
 /// part 'user_flow.g.dart';
 ///
 /// @StealthEnum()
-/// enum _UserFlow { onboarding, freeTier, proMember, banned }
+/// enum _UserFlow {
+///   onboarding(0),
+///   freeTier(1),
+///   proMember(2),
+///   banned(-1);
+///
+///   const _UserFlow(this.tierRank);
+///   final int tierRank;
+///
+///   bool get isPaid => this == proMember;
+/// }
 /// ```
 ///
 /// After running `dart run build_runner build`, the file `user_flow.g.dart`
-/// will contain a `UserFlow` extension type with randomized hex constants and
-/// inlined `.when()` / `.maybeWhen()` exhaustive helpers.
+/// will contain a `UserFlow` extension type with randomized hex constants,
+/// enhanced enum members, `.index`, `.debugName`, and inlined `.when()` /
+/// `.maybeWhen()` exhaustive helpers.
 @Target({TargetKind.enumType})
 final class StealthEnum {
   /// Optional fixed integer seed for reproducible builds.
@@ -51,8 +71,8 @@ final class StealthEnum {
   /// Whether to generate `.when()` and `.maybeWhen()` exhaustive helper
   /// methods. Defaults to `true`.
   ///
-  /// Set to `false` if you want the raw extension type without helpers
-  /// (e.g. when using Dart 3 switch expressions directly).
+  /// Set to `false` if you prefer writing native Dart `switch` expressions
+  /// directly (validated via `dart run stealth_enum_generator:check`).
   final bool generateWhen;
 
   /// Optional override for the generated public type name.
@@ -61,36 +81,74 @@ final class StealthEnum {
   /// name. Use this parameter to specify an explicit name instead.
   final String? name;
 
-  /// Whether to generate label-based ergonomic helpers: `.label` and `byLabel()`.
+  /// Legacy option for emitting plain-text `.label` and `byLabel()` helpers.
   /// Defaults to `false`.
   ///
-  /// **Security trade-off**: Enabling this emits human-readable label strings
-  /// (e.g. `'admin'`, `'superAdmin'`) into the generated `.g.dart` file, which
-  /// **will appear in the compiled binary**. The private source enum's strings
-  /// are still fully erased, but the generated labels re-introduce readable
-  /// identifiers. Only enable this when you genuinely need display names or
-  /// logging and you understand the trade-off.
-  ///
-  /// Note: `toJson` and `fromJson` are always generated on all extension types
-  /// because they operate exclusively on raw integers with zero string overhead.
-  ///
-  /// When enabled, the generated type gains:
-  /// - `.label` → `String` name of the current variant (e.g. `'admin'`).
-  /// - `byLabel(String)` → `T?` Looks up a variant by its label string.
+  /// **Security trade-off**: Unlike [generateName] (which XOR-obfuscates string
+  /// literals by default), `generateLabel: true` emits plain-text string
+  /// literals into the generated `.g.dart` file, which **will appear in the
+  /// compiled binary**. Prefer [generateName] with `obfuscateNames: true`
+  /// for static binary protection.
   final bool generateLabel;
 
-  /// Creates a [StealthEnum] annotation.
+  /// Whether to generate the standard `.index` getter (`0, 1, 2, ...` in
+  /// declaration order). Defaults to `true`.
   ///
-  /// Specify [seed] or [key] for keyed cryptographic integer generation, [generateWhen]
-  /// to enable or disable `.when()` / `.maybeWhen()` helper generation, [name]
-  /// to override the generated public extension type name, or [generateLabel]
-  /// to enable display name and label lookup helpers.
+  /// Because `.index` is a getter on an extension type, Dart's AOT tree-shaker
+  /// completely removes it from the compiled binary unless your code actually
+  /// calls `.index`.
+  final bool generateIndex;
+
+  /// Whether to generate standard `.name` and `List<T>.byName()` / `tryByName()` /
+  /// `asNameMap()` helpers. Defaults to `false`.
+  ///
+  /// When [obfuscateNames] is `true` (the default), constant names are encoded
+  /// as keyed XOR integer byte arrays rather than plain-text Dart string literals,
+  /// ensuring zero plain-text identifiers appear in `strings` or Blutter's
+  /// Object Pool (`pp.txt`).
+  ///
+  /// **Security trade-off**: Even with XOR obfuscation, runtime hooks or deep
+  /// disassembly of the decoder can recover names at runtime. For maximum
+  /// security, leave `generateName: false` and rely on integer `toJson()` /
+  /// `fromJson()` and `debugName` for development logs.
+  final bool generateName;
+
+  /// Whether `.name` and `byName()` generated by [generateName] should store
+  /// names as HMAC-keyed XOR byte arrays instead of plain-text string literals.
+  /// Defaults to `true`.
+  ///
+  /// Set to `false` only if you intentionally want plain-text string constants
+  /// in the generated `.g.dart` file.
+  final bool obfuscateNames;
+
+  /// Whether to generate the `.debugName` getter. Defaults to `true`.
+  ///
+  /// `.debugName` uses an `assert(...)` block so it returns the human-readable
+  /// variant name in debug and test builds, while the Dart AOT compiler
+  /// completely strips the string table in release/profile builds (returning
+  /// `'0x...'` hex instead).
+  final bool generateDebugName;
+
+  /// Whether compile-time `String` instance fields declared on an enhanced
+  /// private enum should be XOR-obfuscated when emitted into the generated
+  /// extension type. Defaults to `true`.
+  ///
+  /// When `true`, `strings` and Blutter's Object Pool (`pp.txt`) will not see
+  /// plain-text string field values from your enhanced enum.
+  final bool obfuscateStringFields;
+
+  /// Creates a [StealthEnum] annotation.
   const StealthEnum({
     this.seed,
     this.key,
     this.generateWhen = true,
     this.name,
     this.generateLabel = false,
+    this.generateIndex = true,
+    this.generateName = false,
+    this.obfuscateNames = true,
+    this.generateDebugName = true,
+    this.obfuscateStringFields = true,
   });
 }
 

@@ -38,6 +38,9 @@ extension type const SubscriptionStatus._(int rawValue) {
   /// Integer serialization leaks zero string identifiers into compiled AOT binaries.
   int toJson() => rawValue;
 
+  /// Static serializer compatible with `@JsonKey(toJson: SubscriptionStatus.toJsonValue)`.
+  static int toJsonValue(SubscriptionStatus value) => value.rawValue;
+
   /// Deserializes an integer [rawValue] into a [SubscriptionStatus], returning `null` on unknown value.
   static SubscriptionStatus? fromJson(int rawValue) =>
       tryFromRawValue(rawValue);
@@ -49,6 +52,37 @@ extension type const SubscriptionStatus._(int rawValue) {
     expired,
     cancelled,
   ];
+
+  /// Zero-based declaration index of this [SubscriptionStatus] constant.
+  ///
+  /// Completely tree-shaken from compiled AOT binaries unless called.
+  @pragma('vm:prefer-inline')
+  int get index => switch (rawValue) {
+        0x42DA8D3E => 0,
+        0x7C67AA27 => 1,
+        0x353C2DFD => 2,
+        0x6CCA1684 => 3,
+        _ => throw StateError(''),
+      };
+
+  /// Human-readable variant name in debug/test builds; hex string in release.
+  ///
+  /// Wrapped in `assert()` so Dart AOT strips all variant strings from release binaries.
+  String get debugName {
+    var resolved = '';
+    assert(() {
+      resolved = switch (rawValue) {
+        0x42DA8D3E => 'trial',
+        0x7C67AA27 => 'active',
+        0x353C2DFD => 'expired',
+        0x6CCA1684 => 'cancelled',
+        _ => 'unknown',
+      };
+      return true;
+    }());
+    if (resolved.isNotEmpty) return resolved;
+    return '0x${rawValue.toRadixString(16).toUpperCase().padLeft(8, '0')}';
+  }
 
   /// Exhaustive pattern matching across all variants.
   ///

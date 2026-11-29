@@ -4,29 +4,27 @@ import 'package:build/build.dart';
 import 'package:crypto/crypto.dart';
 import 'package:source_gen/source_gen.dart';
 import 'package:stealth_enum/stealth_enum.dart';
+import 'package:stealth_enum_generator/src/ast_compat.dart';
+import 'package:stealth_enum_generator/src/enhanced_enum_extractor.dart';
+import 'package:stealth_enum_generator/src/xor_obfuscator.dart';
 
 /// Generates a zero-cost Dart 3 `extension type` for each `@StealthEnum`
 /// annotated private enum.
 ///
-/// ### Security design decisions
+/// ### v3.0.0 Capabilities & Security Design
 /// * Values are derived using **HMAC-SHA256** keyed with an optional user-supplied
 ///   secret [StealthEnum.key], [StealthEnum.seed], or default salt over `'$publicName::$fieldName'`.
-///   Because HMAC-SHA256 satisfies the strict avalanche criterion and is a
-///   cryptographically secure pseudorandom function (PRF), XOR differential
-///   attacks (such as XORing pairs of constants) cannot cancel out the key or
-///   recover enum or constant names.
-/// * Constants annotated with `@StealthValue(int)` use explicit, frozen 32-bit
-///   integers, providing guaranteed backwards compatibility with databases
-///   and external APIs.
+/// * Supports **Enhanced Enums**: `final` instance fields, `const` constructors,
+///   custom getters, methods, operators, and static members declared on the private
+///   source enum are synthesized directly onto the generated extension type.
+/// * Supports familiar standard enum APIs:
+///   * `.index` (tree-shaken in AOT unless called)
+///   * `.debugName` (`assert()`-guarded, stripped in release/profile AOT binaries)
+///   * Optional `.name`, `values.byName()`, `tryByName()`, `asNameMap()` stored as
+///     HMAC-keyed XOR byte arrays by default (`obfuscateNames: true`)
+///   * `toJsonValue` static helper alongside `toJson()` / `fromJson(int)`
 /// * Every case in `.when()` matches an explicit hex constant. The wildcard `_`
-///   branch fails closed by throwing `StateError('')` without leaking strings,
-///   preventing invalid/tampered values from executing privileged branches.
-/// * `@pragma('vm:prefer-inline')` on `.when` / `.maybeWhen` forces AOT to
-///   inline the branch at the call site, stripping the helper method itself
-///   from the binary.
-/// * When `generateLabel: false` (the default), **zero string literals** from
-///   the enum domain appear in the binary — the only strings are those you
-///   write yourself in your own business logic.
+///   branch fails closed by throwing `StateError('')` without leaking strings.
 class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
   /// Default secret key supplied via builder options (`build.yaml`) or environment.
   final String? defaultKey;
@@ -35,8 +33,17 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
   /// (neither on the annotation nor via builder config / environment), code generation fails.
   final bool requireKey;
 
+  /// Whether plain-text string options (`generateLabel: true`,
+  /// `obfuscateNames: false`, or `obfuscateStringFields: false` on string fields)
+  /// are strictly forbidden at build time.
+  final bool forbidPlaintextStrings;
+
   /// Creates a [StealthEnumGenerator] instance.
-  const StealthEnumGenerator({this.defaultKey, this.requireKey = false});
+  const StealthEnumGenerator({
+    this.defaultKey,
+    this.requireKey = false,
+    this.forbidPlaintextStrings = false,
+  });
 
   static const Set<String> _reservedNames = {
     'when',
@@ -48,9 +55,13 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
     'tryFromRawValue',
     'fromJson',
     'toJson',
+    'toJsonValue',
     'label',
     'byLabel',
     'orElse',
+    'index',
+    'name',
+    'debugName',
   };
 
   static const Set<String> _publicPlaceholders = {
@@ -73,11 +84,11 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
   ];
 
   @override
-  dynamic generateForAnnotatedElement(
+  Future<String> generateForAnnotatedElement(
     Element element,
     ConstantReader annotation,
     BuildStep buildStep,
-  ) {
+  ) async {
     // ── Validation ────────────────────────────────────────────────────────────
     if (element is! EnumElement) {
       throw InvalidGenerationSourceError(
@@ -89,7 +100,7 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
 
     final EnumElement enumEl = element;
     final String sourceName =
-        enumEl.name ?? enumEl.displayName; // e.g. '_UserFlow'
+        elementNameCompat(enumEl) ?? enumEl.displayName; // e.g. '_UserFlow'
 
     // Enforce private enum declaration to guarantee AOT tree-shaking
     if (!sourceName.startsWith('_')) {
@@ -110,6 +121,17 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
         annotation.peek('generateWhen')?.boolValue ?? true;
     final bool generateLabel =
         annotation.peek('generateLabel')?.boolValue ?? false;
+    final bool generateIndex =
+        annotation.peek('generateIndex')?.boolValue ?? true;
+    final bool generateName =
+        annotation.peek('generateName')?.boolValue ?? false;
+    final bool obfuscateNames =
+        annotation.peek('obfuscateNames')?.boolValue ?? true;
+    final bool generateDebugName =
+        annotation.peek('generateDebugName')?.boolValue ?? true;
+    final bool obfuscateStringFields =
+        annotation.peek('obfuscateStringFields')?.boolValue ?? true;
+
     final int? seedOverride = annotation.peek('seed')?.intValue;
     final String? rawKeyOverride =
         annotation.peek('key')?.stringValue ?? defaultKey;
@@ -117,6 +139,23 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
         (rawKeyOverride != null && rawKeyOverride.trim().isNotEmpty)
             ? rawKeyOverride.trim()
             : null;
+
+    if (forbidPlaintextStrings) {
+      if (generateLabel) {
+        throw InvalidGenerationSourceError(
+          'Enum "$publicName" has generateLabel: true, which is forbidden when forbid_plaintext_strings is enabled.',
+          element: element,
+          todo: 'Use generateName: true (with obfuscateNames: true) instead.',
+        );
+      }
+      if (generateName && !obfuscateNames) {
+        throw InvalidGenerationSourceError(
+          'Enum "$publicName" has generateName: true with obfuscateNames: false, which is forbidden when forbid_plaintext_strings is enabled.',
+          element: element,
+          todo: 'Remove obfuscateNames: false so names remain XOR-obfuscated.',
+        );
+      }
+    }
 
     // ── Extract enum constants ────────────────────────────────────────────────
     final List<FieldElement> constants =
@@ -195,7 +234,7 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
 
     // Validate that constant names do not collide with generated member names
     for (final field in constants) {
-      final fieldName = field.name ?? field.displayName;
+      final fieldName = elementNameCompat(field) ?? field.displayName;
       if (_reservedNames.contains(fieldName)) {
         throw InvalidGenerationSourceError(
           'Enum constant "$fieldName" in enum "$publicName" collides with a generated extension type member or parameter.\n'
@@ -207,9 +246,43 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
       }
     }
 
+    // ── Extract enhanced enum members (fields, getters, methods, static) ─────
+    String sourceCode = '';
+    try {
+      sourceCode = await buildStep.readAsString(buildStep.inputId);
+    } catch (_) {}
+
+    final enhanced = sourceCode.isNotEmpty
+        ? EnhancedEnumExtractor.extract(
+            enumEl: enumEl,
+            sourceCode: sourceCode,
+            sourceName: sourceName,
+            publicName: publicName,
+            constants: constants,
+            reservedNames: _reservedNames,
+            obfuscateStringFields: obfuscateStringFields,
+            keyOverride: keyOverride,
+            seedOverride: seedOverride,
+          )
+        : EnhancedEnumMembers.empty;
+
+    for (final warning in enhanced.warnings) {
+      log.warning(warning);
+    }
+
+    if (forbidPlaintextStrings &&
+        !obfuscateStringFields &&
+        enhanced.instanceFields.any((f) => f.typeSource == 'String')) {
+      throw InvalidGenerationSourceError(
+        'Enum "$publicName" sets obfuscateStringFields: false on String fields, which is forbidden when forbid_plaintext_strings is enabled.',
+        element: element,
+        todo: 'Remove obfuscateStringFields: false.',
+      );
+    }
+
     // ── Generate collision-free 32-bit hex values ─────────────────────────────
     final List<String> fieldNames =
-        constants.map((f) => f.name ?? f.displayName).toList();
+        constants.map((f) => elementNameCompat(f) ?? f.displayName).toList();
     final Map<String, int> valueMap = _generateValues(
       publicName,
       constants,
@@ -221,13 +294,19 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
     final buffer = StringBuffer();
     _writeExtensionType(
       buffer,
-      publicName,
-      fieldNames,
-      valueMap,
-      generateWhen,
-      generateLabel,
-      keyOverride,
-      !allExplicit,
+      publicName: publicName,
+      fieldNames: fieldNames,
+      valueMap: valueMap,
+      generateWhen: generateWhen,
+      generateLabel: generateLabel,
+      generateIndex: generateIndex,
+      generateName: generateName,
+      obfuscateNames: obfuscateNames,
+      generateDebugName: generateDebugName,
+      enhanced: enhanced,
+      keyOverride: keyOverride,
+      seedOverride: seedOverride,
+      emitFingerprint: !allExplicit,
     );
     return buffer.toString();
   }
@@ -237,13 +316,11 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
   // ---------------------------------------------------------------------------
 
   static int? _readExplicitValue(FieldElement field) {
-    final dynamic meta = field.metadata;
-    final Iterable annotations =
-        meta is Iterable ? meta : (meta.annotations as Iterable);
-    for (final dynamic item in annotations) {
+    for (final dynamic item in elementMetadataCompat(field)) {
       if (item is ElementAnnotation) {
         final value = item.computeConstantValue();
-        if (value != null && value.type?.element?.name == 'StealthValue') {
+        if (value != null &&
+            elementNameCompat(value.type?.element) == 'StealthValue') {
           return value.getField('value')?.toIntValue();
         }
       }
@@ -252,9 +329,6 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
   }
 
   /// Normalizes a 32-bit integer into the positive hex range [0x10000000 .. 0x7FFFFFFF].
-  ///
-  /// This avoids negative numbers on 32-bit platforms/Web, ensures a non-zero high nibble,
-  /// and produces clean, human-readable 8-character hex constants (e.g. `0x373D1B37`).
   static int _toPositive32(int hash) {
     final positive = hash & 0x7FFFFFFF;
     if (positive < 0x10000000) {
@@ -268,29 +342,16 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
       '0x${value.toRadixString(16).toUpperCase().padLeft(8, '0')}';
 
   /// Computes a cryptographically keyed 32-bit integer for a given constant using HMAC-SHA256.
-  ///
-  /// Key precedence:
-  /// 1. Explicit [keyOverride] string in `@StealthEnum(key: '...')`
-  /// 2. Explicit [seedOverride] integer in `@StealthEnum(seed: ...)`
-  /// 3. Default salt: `stealth_enum:default_salt:0xDEADBEEF`
-  ///
-  /// Because HMAC-SHA256 is a cryptographically secure pseudorandom function (PRF)
-  /// that satisfies the strict avalanche criterion, XOR differential attacks
-  /// (e.g. `valA ^ valB`) cannot cancel out the key or enum name.
   static int _computeKeyedHash(
     String publicName,
     String fieldName, {
     String? keyOverride,
     int? seedOverride,
   }) {
-    final List<int> keyBytes;
-    if (keyOverride != null && keyOverride.isNotEmpty) {
-      keyBytes = utf8.encode(keyOverride);
-    } else if (seedOverride != null) {
-      keyBytes = utf8.encode('stealth_enum:seed:$seedOverride');
-    } else {
-      keyBytes = utf8.encode('stealth_enum:default_salt:0xDEADBEEF');
-    }
+    final List<int> keyBytes = StealthXorObfuscator.resolveKeyBytes(
+      keyOverride: keyOverride,
+      seedOverride: seedOverride,
+    );
 
     final hmac = Hmac(sha256, keyBytes);
     final digest = hmac.convert(utf8.encode('$publicName::$fieldName'));
@@ -302,16 +363,6 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
     return _toPositive32(raw);
   }
 
-  /// Generates deterministic, collision-free 32-bit hex integers for each
-  /// enum constant.
-  ///
-  /// 1. Constants annotated with `@StealthValue(int)` use their explicit values.
-  /// 2. Other constants derive their value from keyed HMAC-SHA256 of their name,
-  ///    the public enum name, and an optional secret key or seed.
-  ///
-  /// Because each constant's value is derived independently via HMAC-SHA256,
-  /// adding, removing, or reordering other constants will NOT shift the values
-  /// of existing constants, and XOR differential attacks cannot recover names.
   Map<String, int> _generateValues(
     String publicName,
     List<FieldElement> constants,
@@ -324,7 +375,7 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
 
     // 1. Pass 1: Collect and validate explicit @StealthValue annotations
     for (final field in constants) {
-      final fieldName = field.name ?? field.displayName;
+      final fieldName = elementNameCompat(field) ?? field.displayName;
       final explicitValue = _readExplicitValue(field);
       if (explicitValue != null) {
         if (explicitValue < 0 || explicitValue > 0xFFFFFFFF) {
@@ -361,7 +412,7 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
 
     // 2. Pass 2: Derive keyed HMAC-SHA256 values for un-annotated constants
     for (final field in constants) {
-      final fieldName = field.name ?? field.displayName;
+      final fieldName = elementNameCompat(field) ?? field.displayName;
       if (explicitValues.containsKey(fieldName)) continue;
 
       int value = _computeKeyedHash(
@@ -396,15 +447,21 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
   // ---------------------------------------------------------------------------
 
   void _writeExtensionType(
-    StringBuffer buf,
-    String publicName,
-    List<String> fieldNames,
-    Map<String, int> valueMap,
-    bool generateWhen,
-    bool generateLabel, [
+    StringBuffer buf, {
+    required String publicName,
+    required List<String> fieldNames,
+    required Map<String, int> valueMap,
+    required bool generateWhen,
+    required bool generateLabel,
+    required bool generateIndex,
+    required bool generateName,
+    required bool obfuscateNames,
+    required bool generateDebugName,
+    required EnhancedEnumMembers enhanced,
     String? keyOverride,
+    int? seedOverride,
     bool emitFingerprint = true,
-  ]) {
+  }) {
     if (emitFingerprint && keyOverride != null && keyOverride.isNotEmpty) {
       final fp = Hmac(sha256, utf8.encode(keyOverride))
           .convert(utf8.encode('stealth_enum:fingerprint:v1'))
@@ -454,6 +511,11 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
     buf.writeln('  int toJson() => rawValue;');
     buf.writeln();
     buf.writeln(
+        '  /// Static serializer compatible with `@JsonKey(toJson: $publicName.toJsonValue)`.');
+    buf.writeln(
+        '  static int toJsonValue($publicName value) => value.rawValue;');
+    buf.writeln();
+    buf.writeln(
         '  /// Deserializes an integer [rawValue] into a [$publicName], returning `null` on unknown value.');
     buf.writeln(
         '  static $publicName? fromJson(int rawValue) => tryFromRawValue(rawValue);');
@@ -467,7 +529,53 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
     }
     buf.writeln('  ];');
 
-    // Label helpers (if enabled)
+    // Standard enum .index (tree-shaken by AOT unless called)
+    if (generateIndex) {
+      _writeIndexGetter(buf, publicName, fieldNames, valueMap);
+    }
+
+    // Debug-only readable name (stripped by compiler asserts in release AOT)
+    if (generateDebugName) {
+      _writeDebugNameGetter(buf, publicName, fieldNames, valueMap);
+    }
+
+    // XOR helpers if needed by generateName (obfuscated) or enhanced string fields
+    final needXorDecode =
+        (generateName && obfuscateNames) || enhanced.usesXorDecoder;
+    final needXorMatch = generateName && obfuscateNames;
+    if (needXorDecode || needXorMatch) {
+      buf.writeln();
+      if (needXorDecode) {
+        StealthXorObfuscator.writeDecodeHelper(buf);
+      }
+      if (needXorMatch) {
+        if (needXorDecode) buf.writeln();
+        StealthXorObfuscator.writeMatchHelper(buf);
+      }
+    }
+
+    // Standard .name + _$matchesName (when generateName: true)
+    if (generateName) {
+      _writeNameHelpers(
+        buf,
+        publicName: publicName,
+        fieldNames: fieldNames,
+        valueMap: valueMap,
+        obfuscateNames: obfuscateNames,
+        keyOverride: keyOverride,
+        seedOverride: seedOverride,
+      );
+    }
+
+    // Enhanced enum members (static fields, instance fields, getters, methods)
+    _writeEnhancedMembers(
+      buf,
+      fieldNames: fieldNames,
+      valueMap: valueMap,
+      enhanced: enhanced,
+    );
+
+    // Legacy label helpers (if enabled)
     if (generateLabel) {
       _writeLabelHelpers(buf, publicName, fieldNames);
     }
@@ -478,6 +586,190 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
     }
 
     buf.writeln('}');
+
+    // Standard EnumByName ergonomics (byName, tryByName, asNameMap) on Iterable<T>
+    if (generateName) {
+      _writeValuesExtension(buf, publicName);
+    }
+  }
+
+  void _writeIndexGetter(
+    StringBuffer buf,
+    String publicName,
+    List<String> fieldNames,
+    Map<String, int> valueMap,
+  ) {
+    buf.writeln();
+    buf.writeln(
+        '  /// Zero-based declaration index of this [$publicName] constant.');
+    buf.writeln('  ///');
+    buf.writeln(
+        '  /// Completely tree-shaken from compiled AOT binaries unless called.');
+    buf.writeln("  @pragma('vm:prefer-inline')");
+    buf.writeln('  int get index => switch (rawValue) {');
+    for (var i = 0; i < fieldNames.length; i++) {
+      final hex = _formatHex(valueMap[fieldNames[i]]!);
+      buf.writeln('        $hex => $i,');
+    }
+    buf.writeln("        _ => throw StateError(''),");
+    buf.writeln('      };');
+  }
+
+  void _writeDebugNameGetter(
+    StringBuffer buf,
+    String publicName,
+    List<String> fieldNames,
+    Map<String, int> valueMap,
+  ) {
+    buf.writeln();
+    buf.writeln(
+        '  /// Human-readable variant name in debug/test builds; hex string in release.');
+    buf.writeln('  ///');
+    buf.writeln(
+        '  /// Wrapped in `assert()` so Dart AOT strips all variant strings from release binaries.');
+    buf.writeln('  String get debugName {');
+    buf.writeln("    var resolved = '';");
+    buf.writeln('    assert(() {');
+    buf.writeln('      resolved = switch (rawValue) {');
+    for (final name in fieldNames) {
+      final hex = _formatHex(valueMap[name]!);
+      buf.writeln("        $hex => '$name',");
+    }
+    buf.writeln("        _ => 'unknown',");
+    buf.writeln('      };');
+    buf.writeln('      return true;');
+    buf.writeln('    }());');
+    buf.writeln('    if (resolved.isNotEmpty) return resolved;');
+    buf.writeln(
+        "    return '0x\${rawValue.toRadixString(16).toUpperCase().padLeft(8, '0')}';");
+    buf.writeln('  }');
+  }
+
+  void _writeNameHelpers(
+    StringBuffer buf, {
+    required String publicName,
+    required List<String> fieldNames,
+    required Map<String, int> valueMap,
+    required bool obfuscateNames,
+    String? keyOverride,
+    int? seedOverride,
+  }) {
+    buf.writeln();
+    if (obfuscateNames) {
+      final encodedByField = <String, XorEncodedString>{};
+      for (final name in fieldNames) {
+        encodedByField[name] = StealthXorObfuscator.encode(
+          name,
+          'name::$publicName::$name',
+          keyOverride: keyOverride,
+          seedOverride: seedOverride,
+        );
+      }
+
+      buf.writeln(
+          '  /// Returns the constant name (equivalent to `enum.name`) via keyed XOR decoding.');
+      buf.writeln('  ///');
+      buf.writeln(
+          '  /// Zero plain-text enum names are emitted into the binary Object Pool.');
+      buf.writeln('  String get name => switch (rawValue) {');
+      for (final name in fieldNames) {
+        final hex = _formatHex(valueMap[name]!);
+        buf.writeln(
+            '        $hex => ${encodedByField[name]!.toDartExpression()},');
+      }
+      buf.writeln("        _ => throw StateError(''),");
+      buf.writeln('      };');
+      buf.writeln();
+      buf.writeln('  bool _\$matchesName(String input) => switch (rawValue) {');
+      for (final name in fieldNames) {
+        final hex = _formatHex(valueMap[name]!);
+        final enc = encodedByField[name]!;
+        buf.writeln(
+            '        $hex => _\$xorMatch(input, ${enc.toConstByteList()}, ${enc.toMaskHex()}),');
+      }
+      buf.writeln('        _ => false,');
+      buf.writeln('      };');
+    } else {
+      buf.writeln(
+          '  /// Returns the constant name as a plain-text string (equivalent to `enum.name`).');
+      buf.writeln('  String get name => switch (rawValue) {');
+      for (final name in fieldNames) {
+        final hex = _formatHex(valueMap[name]!);
+        buf.writeln("        $hex => '$name',");
+      }
+      buf.writeln("        _ => throw StateError(''),");
+      buf.writeln('      };');
+      buf.writeln();
+      buf.writeln('  bool _\$matchesName(String input) => switch (rawValue) {');
+      for (final name in fieldNames) {
+        final hex = _formatHex(valueMap[name]!);
+        buf.writeln("        $hex => input == '$name',");
+      }
+      buf.writeln('        _ => false,');
+      buf.writeln('      };');
+    }
+  }
+
+  void _writeValuesExtension(StringBuffer buf, String publicName) {
+    buf.writeln();
+    buf.writeln(
+        '/// Standard Dart `EnumByName` ergonomics for [$publicName.values].');
+    buf.writeln(
+        'extension ${publicName}ValuesExtension on Iterable<$publicName> {');
+    buf.writeln(
+        '  /// Finds the [$publicName] matching [name], or `null` if not found.');
+    buf.writeln('  $publicName? tryByName(String name) {');
+    buf.writeln('    for (final value in this) {');
+    buf.writeln('      if (value._\$matchesName(name)) return value;');
+    buf.writeln('    }');
+    buf.writeln('    return null;');
+    buf.writeln('  }');
+    buf.writeln();
+    buf.writeln(
+        '  /// Finds the [$publicName] matching [name], throwing [ArgumentError] if absent.');
+    buf.writeln('  $publicName byName(String name) =>');
+    buf.writeln('      tryByName(name) ?? (throw ArgumentError.value(name));');
+    buf.writeln();
+    buf.writeln(
+        '  /// Maps each constant name in this iterable to its [$publicName] value.');
+    buf.writeln('  Map<String, $publicName> asNameMap() =>');
+    buf.writeln(
+        '      <String, $publicName>{for (final value in this) value.name: value};');
+    buf.writeln('}');
+  }
+
+  void _writeEnhancedMembers(
+    StringBuffer buf, {
+    required List<String> fieldNames,
+    required Map<String, int> valueMap,
+    required EnhancedEnumMembers enhanced,
+  }) {
+    for (final staticField in enhanced.staticFieldSources) {
+      buf.writeln();
+      buf.writeln(staticField);
+    }
+
+    for (final field in enhanced.instanceFields) {
+      buf.writeln();
+      for (final doc in field.docCommentLines) {
+        buf.writeln('  $doc');
+      }
+      buf.writeln("  @pragma('vm:prefer-inline')");
+      buf.writeln(
+          '  ${field.typeSource} get ${field.name} => switch (rawValue) {');
+      for (final constName in fieldNames) {
+        final hex = _formatHex(valueMap[constName]!);
+        final expr = field.valueExprByConstant[constName]!;
+        buf.writeln('        $hex => $expr,');
+      }
+      buf.writeln("        _ => throw StateError(''),");
+      buf.writeln('      };');
+    }
+
+    for (final member in enhanced.memberSources) {
+      buf.writeln();
+      buf.writeln(member);
+    }
   }
 
   void _writeLabelHelpers(
@@ -537,7 +829,7 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
     buf.writeln(
         '  /// branch dispatch directly at the call site, eliminating helper');
     buf.writeln('  /// symbols from the compiled binary symbol table.');
-    buf.writeln('  @pragma(\'vm:prefer-inline\')');
+    buf.writeln("  @pragma('vm:prefer-inline')");
     buf.writeln('  R when<R>({');
     for (final name in fieldNames) {
       buf.writeln('    required R Function() $name,');
@@ -549,7 +841,7 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
       buf.writeln('      $hex => $name(),');
     }
     // Fail-closed wildcard branch: throws without leaking string identifiers
-    buf.writeln('      _ => throw StateError(\'\'),');
+    buf.writeln("      _ => throw StateError(''),");
     buf.writeln('    };');
     buf.writeln('  }');
 
@@ -562,7 +854,7 @@ class StealthEnumGenerator extends GeneratorForAnnotation<StealthEnum> {
     buf.writeln(
         '  /// branch dispatch directly at the call site, eliminating helper');
     buf.writeln('  /// symbols from the compiled binary symbol table.');
-    buf.writeln('  @pragma(\'vm:prefer-inline\')');
+    buf.writeln("  @pragma('vm:prefer-inline')");
     buf.writeln('  R maybeWhen<R>({');
     for (final name in fieldNames) {
       buf.writeln('    R Function()? $name,');

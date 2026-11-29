@@ -14,18 +14,31 @@ Builder stealthEnumBuilder(BuilderOptions options) {
   final defaultKey =
       (trimmedKey != null && trimmedKey.isNotEmpty) ? trimmedKey : null;
 
-  final requireKey = options.config['require_key'] == true ||
-      options.config['require_key'] == 'true' ||
-      Platform.environment['STEALTH_ENUM_REQUIRE_KEY'] == '1' ||
-      Platform.environment['STEALTH_ENUM_REQUIRE_KEY'] == 'true';
+  final requireKey = _parseBool(
+    options.config['require_key'],
+    Platform.environment['STEALTH_ENUM_REQUIRE_KEY'],
+  );
+
+  final forbidPlaintextStrings = _parseBool(
+    options.config['forbid_plaintext_strings'],
+    Platform.environment['STEALTH_ENUM_FORBID_PLAINTEXT'],
+  );
 
   return SharedPartBuilder(
     [
       StealthEnumGenerator(
         defaultKey: defaultKey,
         requireKey: requireKey,
+        forbidPlaintextStrings: forbidPlaintextStrings,
       ),
     ],
     'stealth_enum',
   );
+}
+
+bool _parseBool(dynamic configVal, String? envVal) {
+  return configVal == true ||
+      configVal == 'true' ||
+      envVal == '1' ||
+      envVal == 'true';
 }

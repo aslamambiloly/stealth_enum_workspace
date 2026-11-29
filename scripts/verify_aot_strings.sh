@@ -130,6 +130,7 @@ echo -e "${BOLD}${YELLOW}━━━━━━━━━━━━━━━━━━�
 
 cat > "$BUILD_DIR/stealth_main.dart" <<'EOF'
 import 'dart:io';
+import 'package:stealth_enum_example/membership_tier.dart';
 import 'package:stealth_enum_example/security_clearance.dart';
 import 'package:stealth_enum_example/subscription_status.dart';
 
@@ -154,8 +155,16 @@ void main(List<String> args) {
     cancelled: () => 400,
   );
 
+  // Exercise v3.0.0 enhanced enum + XOR .name + byName + .index + .debugName
+  final membership = MembershipTier.values[seed % MembershipTier.values.length];
+  final parsedMembership = MembershipTier.values.byName(membership.name);
+  final badgeLen = parsedMembership.badgeCode.length;
+
   // Observable external side effect preventing dead-code elimination
-  stdout.writeln('Stealth execution: ${clearanceCode + tierCode}');
+  stdout.writeln(
+    'Stealth execution: ${clearanceCode + tierCode + parsedMembership.index + badgeLen} '
+    '(${clearance.debugName}, ${parsedMembership.name}, ${parsedMembership.badgeCode})',
+  );
 }
 EOF
 
@@ -192,6 +201,10 @@ else
     "cancelled"
     "_SecurityClearance"
     "_SubscriptionStatus"
+    "_MembershipTier"
+    "zqCanaryBadgeFree"
+    "zqCanaryBadgePro"
+    "zqCanaryBadgeEnterprise"
   )
 fi
 
