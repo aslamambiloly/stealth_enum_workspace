@@ -1,3 +1,8 @@
+## 3.0.1
+
+* **Documentation**: Added String-Based Model Parsing guide (`values.firstWhere((e) => e.name == ...)` and zero-allocation `values.tryByName(...)` alongside `toJson()` `.name` vs integer serialization) to README and `llms.txt`.
+* **Test Coverage**: Expanded runtime integration tests across example extension types (94.92% example coverage, 100% annotation coverage).
+
 ## 3.0.0
 
 ### Major Release: Drop-In Standard Enum Ergonomics, Enhanced Enums & Zero Lock-In

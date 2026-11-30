@@ -1,3 +1,9 @@
+## 3.0.1
+
+* **CLI `migrate` Lambda & Loop Detection**: Enhanced `_NameUsageVisitor` to infer enum types inside `.values.firstWhere((e) => e.name == ...)` (and `where`/`any`/`map`/`forEach` closures), `for (final e in Enum.values)` loops, and constant-initialized local variables, automatically enabling `generateName: true`.
+* **Test Coverage**: Expanded generator, enhanced enum extractor, and CLI test suites (93.23% generator coverage, 93.46% workspace total).
+* **Documentation**: Documented `firstWhere` / `tryByName` model-parsing patterns in README and `llms.txt`.
+
 ## 3.0.0
 
 ### Major Release: Enhanced Enums, XOR `.name` / `byName()`, `.index`, `.debugName` & CLI Tooling

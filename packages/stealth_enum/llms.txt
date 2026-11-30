@@ -10,7 +10,7 @@ In Flutter, standard enums retain their plain-text names (`.name` and `.toString
 
 - **Dart SDK:** `>=3.3.0 <4.0.0`
 - **Flutter:** `>=3.19.0`
-- **Current stable version:** `3.0.0`
+- **Current stable version:** `3.0.1`
 - **Packages on pub.dev:**
   - `stealth_enum`: https://pub.dev/packages/stealth_enum (Annotations)
   - `stealth_enum_generator`: https://pub.dev/packages/stealth_enum_generator (Builder & CLI tools: `migrate`, `revert`, `check`)
@@ -30,11 +30,11 @@ Add to `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  stealth_enum: ^3.0.0
+  stealth_enum: ^3.0.1
 
 dev_dependencies:
   build_runner: ^2.4.0
-  stealth_enum_generator: ^3.0.0
+  stealth_enum_generator: ^3.0.1
 ```
 
 Run:
@@ -125,13 +125,13 @@ void checkAccess(MembershipTier tier) {
 
 ## Built-in CLI Tools (`stealth_enum_generator`)
 
-- `dart run stealth_enum_generator:migrate [--enums=A,B] [--use-when] [--dry-run]`: Converts normal public enums into `@StealthEnum` private enums, auto-enables `generateName: true` if `.name`/`byName()` is used, and adds fail-closed fallback branches to existing switches.
+- `dart run stealth_enum_generator:migrate [--enums=A,B] [--use-when] [--dry-run]`: Converts normal public enums into `@StealthEnum` private enums, auto-enables `generateName: true` if `.name`/`byName()`/`values.firstWhere((e) => e.name == ...)` is used, and adds fail-closed fallback branches to existing switches.
 - `dart run stealth_enum_generator:revert [--enums=A,B] [--plain] [--dry-run]`: Reverts `@StealthEnum` back to standalone Dart enums (default: self-contained enhanced enums preserving `.when()`, `rawValue`, `toJson()`, `fromJson()` with zero dependencies; `--plain`: minimal enums + `.when()` → `switch` codemod) and removes unshared `.g.dart` parts.
 - `dart run stealth_enum_generator:check [--strict-strings] [--require-key] [--require-exhaustive-all]`: Statically checks native `switch` statements/expressions over `@StealthEnum` types for missing variants and audits plain-text string options.
 
 ## Migration from Standard Enum
 
-| Standard Dart `enum` | stealth_enum (v3.0.0) | Notes |
+| Standard Dart `enum` | stealth_enum (v3.0.1) | Notes |
 |---|---|---|
 | `role == UserRole.admin` | `role == UserRole.admin` ✓ | Identical syntax |
 | `UserRole.values` | `UserRole.values` ✓ | Returns `List<UserRole>` |
@@ -142,9 +142,10 @@ void checkAccess(MembershipTier tier) {
 | `switch (role) { ... }` | `role.when(...)` or `switch` + `check` CLI | Inlined or checked statically |
 | `role.toJson()` / `fromJson(v)` | `role.toJson()` / `UserRole.fromJson(v)` | Integer-only (zero strings); `toJsonValue` static helper for `@JsonKey` |
 
-## Serialization (`json_serializable` / `freezed`)
+## Serialization (`json_serializable` / Manual `fromJson` / `toJson`)
 
 ```dart
+// 1. json_serializable (integer-only, zero strings):
 @JsonSerializable()
 class UserProfile {
   @JsonKey(fromJson: UserRole.fromJson, toJson: UserRole.toJsonValue)
@@ -152,6 +153,15 @@ class UserProfile {
 
   const UserProfile({required this.role});
 }
+
+// 2. Manual string-based API models (requires @StealthEnum(generateName: true)):
+// Existing firstWhere pattern works unchanged, or use zero-allocation tryByName:
+final parsed = AddressType.values.firstWhere(
+  (e) => e.name == json['type'],
+  orElse: () => AddressType.home,
+);
+final zeroAlloc = AddressType.values.tryByName(json['type']?.toString() ?? '') ?? AddressType.home;
+// In toJson(): use `'type': type.name` for strings, or `'type': type.toJson()` for integers.
 ```
 
 ## Security Threat Model & Technical Details

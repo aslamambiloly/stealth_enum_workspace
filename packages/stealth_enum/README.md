@@ -154,11 +154,11 @@ Add `stealth_enum` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  stealth_enum: ^3.0.0
+  stealth_enum: ^3.0.1
 
 dev_dependencies:
   build_runner: ^2.4.0
-  stealth_enum_generator: ^3.0.0
+  stealth_enum_generator: ^3.0.1
 ```
 
 Then run:
@@ -408,6 +408,43 @@ class UserProfile {
 }
 ```
 
+#### String-Based Model Parsing (`firstWhere` / `tryByName`)
+
+If your existing models parse backend string fields with `values.firstWhere(...)` (for example, `'home'` / `'office'`), enable `generateName: true`:
+
+```dart
+// ignore_for_file: unused_element, unused_field
+import 'package:stealth_enum/stealth_enum.dart';
+
+part 'address_type.g.dart';
+
+@StealthEnum(generateName: true) // Names stored as XOR byte arrays (0 plain-text in pp.txt)
+enum _AddressType { home, office }
+```
+
+Your existing `fromJson` parsing works unchanged, or you can switch to zero-allocation `tryByName`:
+
+```dart
+// 1. Existing style works identically (no refactor required):
+type: AddressType.values.firstWhere(
+  (e) => e.name == json['type'],
+  orElse: () => AddressType.home,
+),
+
+// 2. Or zero-allocation lookup (compares against XOR bytes directly):
+type: AddressType.values.tryByName(json['type']?.toString() ?? '') ??
+    AddressType.home,
+
+// 3. In toJson():
+// - If your backend expects strings ('home' / 'office'):
+'type': type.name,
+// - If your backend expects integers (maximum stealth — leave generateName: false):
+'type': type.toJson(),
+```
+
+> [!NOTE]
+> Because `AddressType` erases to a raw `int` at runtime (`0x...`), writing `'type': type` inside `toJson()` produces an `int`, whereas `'type': type.name` produces `'home'` / `'office'`.
+
 ### Explicit Values for Databases & APIs (`@StealthValue`)
 
 If you are persisting enum values in a long-lived database (Hive, SQLite, SharedPreferences) or exchanging them with an external API, use `@StealthValue` to lock exact raw integers:
@@ -449,7 +486,7 @@ dart run stealth_enum_generator:migrate --use-when
 
 `migrate` automatically:
 1. Renames `enum UserRole` → `enum _UserRole`, adds `// ignore_for_file: unused_element, unused_field`, `import`, `part`, and `@StealthEnum()`.
-2. Scans your codebase for `.name` / `values.byName()` / `asNameMap()` usage and auto-enables `generateName: true` when needed.
+2. Scans your codebase for `.name`, `values.byName()`, `values.firstWhere((e) => e.name == ...)`, `for (final e in Enum.values)`, and `asNameMap()` usage, and auto-enables `generateName: true` when needed.
 3. Patches existing `switch` statements/expressions with fail-closed `_ => throw StateError('')` (or rewrites to `.when()` with `--use-when`).
 
 ### Revert cleanly anytime (`revert`)

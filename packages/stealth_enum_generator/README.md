@@ -22,11 +22,11 @@ Add `stealth_enum_generator` to your `dev_dependencies` alongside `build_runner`
 
 ```yaml
 dependencies:
-  stealth_enum: ^3.0.0
+  stealth_enum: ^3.0.1
 
 dev_dependencies:
   build_runner: ^2.4.0
-  stealth_enum_generator: ^3.0.0
+  stealth_enum_generator: ^3.0.1
 ```
 
 Then run:
@@ -39,10 +39,11 @@ flutter pub get
 
 ## Built-in CLI Tools (Zero Friction & Zero Lock-In)
 
-`stealth_enum_generator` v3.0.0 includes three AST-powered CLI tools so teams never feel slowed down or locked in:
+`stealth_enum_generator` v3.0+ includes three AST-powered CLI tools so teams never feel slowed down or locked in:
 
 ```bash
-# 1. Migrate standard enums in lib/ to @StealthEnum (auto-detects .name / byName usage)
+# 1. Migrate standard enums in lib/ to @StealthEnum
+#    (auto-detects .name, values.byName, and values.firstWhere((e) => e.name == ...))
 dart run stealth_enum_generator:migrate --enums=SubscriptionTier,UserRole
 
 # 2. Verify native switch exhaustiveness & audit plain-text string leaks in CI
