@@ -22,11 +22,11 @@ Add `stealth_enum_generator` to your `dev_dependencies` alongside `build_runner`
 
 ```yaml
 dependencies:
-  stealth_enum: ^3.0.1
+  stealth_enum: ^3.0.2
 
 dev_dependencies:
   build_runner: ^2.4.0
-  stealth_enum_generator: ^3.0.1
+  stealth_enum_generator: ^3.0.2
 ```
 
 Then run:

@@ -1,3 +1,8 @@
+## 3.0.2
+
+* **Documentation**: Added an upfront **Threat Model: What It Raises the Cost Of vs. What It Doesn't** section to the README and `llms.txt`, explicitly framing `stealth_enum` as a narrow static-analysis hardening layer and noting that client-side gates remain bypassable at runtime (e.g., via Frida) and require server-side enforcement.
+* **Tone & Framing**: Tightened marketing copy across READMEs and `llms.txt` to accurately reflect defense-in-depth trade-offs alongside AOT string removal, exhaustiveness alternatives, and persistence considerations.
+
 ## 3.0.1
 
 * **Documentation**: Added String-Based Model Parsing guide (`values.firstWhere((e) => e.name == ...)` and zero-allocation `values.tryByName(...)` alongside `toJson()` `.name` vs integer serialization) to README and `llms.txt`.

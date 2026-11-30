@@ -12,7 +12,7 @@
   <a href="https://ko-fi.com/N7K021PF59"><img src="https://raw.githubusercontent.com/aslamambiloly/curved_navigation_bar_pro/main/doc/coffee.png" alt="Support me on Ko-fi" width="400"></a>
 </p>
 
-A zero-overhead Dart & Flutter defense-in-depth code generator that eliminates enum string anchors and sequential jump tables from compiled AOT binaries while preserving **enhanced-enum & standard Dart enum ergonomics**.
+A Zero Overhead Dart & Flutter code generator that hides enum metadata, randomizes enum values, preserves **full enhanced-enum & standard Dart enum ergonomics**, and makes AOT binaries harder to reverse engineer (REA, Blutter, Ghidra etc.).
 
 ## The `Issue` : (
 You maybe already doing:
@@ -49,10 +49,10 @@ CMP W0, #0x1D55A9C3
 Not much! Just make your enum private and add `@StealthEnum()` (or run `dart run stealth_enum_generator:migrate` to automate it across existing enums):
 
 <p>
-  <img src="https://raw.githubusercontent.com/aslamambiloly/stealth_enum_workspace/main/doc/difference-rounded.png" width="550" alt="Code difference"/>
+  <img src="https://raw.githubusercontent.com/aslamambiloly/stealth_enum_workspace/main/doc/difference-rounded.png" width="500" alt="Code difference"/>
 </p>
 
-Done — your enum string tables and sequential jump tables are stripped from the AOT binary, removing one easy anchor for static analysis.
+**Sabaaaash! That's it!** You just made it harder for AI-assisted reverse engineering attacks.
 
 Now run:
 
@@ -173,11 +173,11 @@ Add `stealth_enum` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  stealth_enum: ^3.0.1
+  stealth_enum: ^3.0.2
 
 dev_dependencies:
   build_runner: ^2.4.0
-  stealth_enum_generator: ^3.0.1
+  stealth_enum_generator: ^3.0.2
 ```
 
 Then run:

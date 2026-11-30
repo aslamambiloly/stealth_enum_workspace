@@ -1,3 +1,7 @@
+## 3.0.2
+
+* **Documentation**: Synced README and `llms.txt` with an upfront **Threat Model: What It Raises the Cost Of vs. What It Doesn't** section, explicit client-side vs. server-side security boundaries, and tighter defense-in-depth framing.
+
 ## 3.0.1
 
 * **CLI `migrate` Lambda & Loop Detection**: Enhanced `_NameUsageVisitor` to infer enum types inside `.values.firstWhere((e) => e.name == ...)` (and `where`/`any`/`map`/`forEach` closures), `for (final e in Enum.values)` loops, and constant-initialized local variables, automatically enabling `generateName: true`.
