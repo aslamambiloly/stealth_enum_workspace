@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:build/build.dart';
 import 'package:build_test/build_test.dart';
+import 'package:crypto/crypto.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:stealth_enum_generator/src/cli/stealth_cli_engine.dart';
@@ -418,6 +420,500 @@ String labelOf(_AuthRole dummy, dynamic role) => switch (role) {
           anyElement(contains('generateLabel: true')),
         ]),
       );
+    });
+  });
+
+  group('v3.0.0 Extended Extractor & Generator Edge Coverage', () {
+    test(
+        'extracts doubles (nan, infinity, -0.0), List/Set/Map (const & XOR), nested enums, field docs, factory ctors, and SwitchStatement',
+        () async {
+      final logs = <String>[];
+      await testBuilder(
+        stealthEnumBuilder(BuilderOptions.empty),
+        _withStealthEnum({
+          'a|lib/rich.dart': '''
+import 'package:stealth_enum/stealth_enum.dart';
+part 'rich.g.dart';
+
+enum AuxFlag { low, high }
+
+@StealthEnum(key: 'rich_enhanced_enum_secret_key_32')
+enum _RichNode {
+  alpha(
+    ratio: double.nan,
+    tags: ['a', 'b'],
+    intSet: {1, 2},
+    strSet: {'s1'},
+    intMap: {1: 10},
+    strMap: {'k': 'v'},
+    aux: AuxFlag.low,
+    next: null,
+  ),
+  beta(
+    ratio: double.infinity,
+    tags: [],
+    intSet: {},
+    strSet: {'s2'},
+    intMap: {},
+    strMap: {'k2': 'v2'},
+    aux: AuxFlag.high,
+    next: _RichNode.alpha,
+  ),
+  gamma(
+    ratio: double.negativeInfinity,
+    tags: ['c'],
+    intSet: {3},
+    strSet: {},
+    intMap: {2: 20},
+    strMap: {},
+    aux: AuxFlag.low,
+    next: null,
+  ),
+  delta(
+    ratio: -0.0,
+    tags: [],
+    intSet: {},
+    strSet: {},
+    intMap: {},
+    strMap: {},
+    aux: AuxFlag.high,
+    next: null,
+  );
+
+  const _RichNode({
+    required this.ratio,
+    required this.tags,
+    required this.intSet,
+    required this.strSet,
+    required this.intMap,
+    required this.strMap,
+    required this.aux,
+    required this.next,
+  });
+
+  /// Ratio documentation line.
+  final double ratio;
+  final List<String> tags;
+  final Set<int> intSet;
+  final Set<String> strSet;
+  final Map<int, int> intMap;
+  final Map<String, String> strMap;
+  final AuxFlag aux;
+  final _RichNode? next;
+
+  factory _RichNode.fromTag(String tag) =>
+      tag == 'a' ? _RichNode.alpha : _RichNode.beta;
+
+  int classify(_RichNode other) {
+    switch (other) {
+      case _RichNode.alpha:
+        return 1;
+      case _RichNode.beta:
+        return 2;
+    }
+  }
+
+  @override
+  String toString() => 'ignored';
+}
+''',
+        }),
+        outputs: {
+          'a|lib/rich.stealth_enum.g.part': decodedMatches(
+            allOf([
+              contains('/// Ratio documentation line.'),
+              contains('double get ratio => switch (rawValue) {'),
+              contains('double.nan'),
+              contains('double.infinity'),
+              contains('double.negativeInfinity'),
+              contains('-0.0'),
+              contains('const {1, 2}'),
+              contains('const {1: 10}'),
+              contains('AuxFlag.low'),
+              contains('RichNode.alpha'),
+              contains('RichNode? get next => switch (rawValue) {'),
+              contains("factory RichNode.fromTag(String tag) =>"),
+              contains('int classify(RichNode other) {'),
+              contains('default:'),
+              contains("throw StateError('');"),
+              isNot(contains('String toString()')),
+            ]),
+          ),
+        },
+        onLog: (LogRecord r) => logs.add(r.message),
+      );
+      expect(
+        logs,
+        anyElement(contains('cannot be declared on a Dart extension type')),
+      );
+    });
+
+    test(
+        'obfuscateStringFields: false escapes strings and forbid_plaintext_strings rejects them',
+        () async {
+      await testBuilder(
+        stealthEnumBuilder(BuilderOptions.empty),
+        _withStealthEnum({
+          'a|lib/plain_fields.dart': r'''
+import 'package:stealth_enum/stealth_enum.dart';
+part 'plain_fields.g.dart';
+
+@StealthEnum(
+  key: 'plain_fields_secret_key_24_chars_x',
+  obfuscateStringFields: false,
+)
+enum _PlainFields {
+  a("line1\nline2\r\t\$x'\\\x01");
+
+  const _PlainFields(this.text);
+  final String text;
+}
+''',
+        }),
+        outputs: {
+          'a|lib/plain_fields.stealth_enum.g.part': decodedMatches(
+            contains(r"'line1\nline2\r\t\$x\'\\\x01'"),
+          ),
+        },
+      );
+
+      final logs = <String>[];
+      await testBuilder(
+        stealthEnumBuilder(
+          const BuilderOptions({'forbid_plaintext_strings': true}),
+        ),
+        _withStealthEnum({
+          'a|lib/forbidden_plain_field.dart': '''
+import 'package:stealth_enum/stealth_enum.dart';
+part 'forbidden_plain_field.g.dart';
+
+@StealthEnum(
+  key: 'forbidden_plain_field_secret_24c',
+  obfuscateStringFields: false,
+)
+enum _ForbiddenPlainField {
+  a('secret');
+  const _ForbiddenPlainField(this.text);
+  final String text;
+}
+''',
+        }),
+        outputs: {},
+        onLog: (LogRecord r) => logs.add(r.message),
+      );
+      expect(
+        logs,
+        anyElement(
+          contains('obfuscateStringFields: false on String fields'),
+        ),
+      );
+    });
+
+    test(
+        'rejects colliding static field, instance field, method, factory, and unsupported field type',
+        () async {
+      for (final source in [
+        '''
+@StealthEnum()
+enum _CollidingStatic {
+  a;
+  static const int toJsonValue = 1;
+}
+''',
+        '''
+@StealthEnum()
+enum _CollidingField {
+  a(1);
+  const _CollidingField(this.rawValue);
+  final int rawValue;
+}
+''',
+        '''
+@StealthEnum()
+enum _CollidingMethod {
+  a;
+  int toJson() => 1;
+}
+''',
+        '''
+@StealthEnum()
+enum _CollidingFactory {
+  a;
+  factory _CollidingFactory.fromJson(int v) => _CollidingFactory.a;
+}
+''',
+        '''
+class CustomObj { const CustomObj(); }
+@StealthEnum()
+enum _UnsupportedField {
+  a(CustomObj());
+  const _UnsupportedField(this.obj);
+  final CustomObj obj;
+}
+''',
+      ]) {
+        final logs = <String>[];
+        await testBuilder(
+          stealthEnumBuilder(BuilderOptions.empty),
+          _withStealthEnum({
+            'a|lib/bad_member.dart':
+                "import 'package:stealth_enum/stealth_enum.dart';\npart 'bad_member.g.dart';\n$source",
+          }),
+          outputs: {},
+          onLog: (LogRecord r) => logs.add(r.message),
+        );
+        expect(logs, isNotEmpty,
+            reason: 'Expected validation error for $source');
+      }
+    });
+
+    test('hash collision probe resolves unique values deterministically',
+        () async {
+      const key = 'collision_probe_secret_key_24_chars';
+      final digest = Hmac(sha256, utf8.encode(key))
+          .convert(utf8.encode('CollisionTest::second'))
+          .bytes;
+      final raw = ((digest[0] & 0xFF) << 24) |
+          ((digest[1] & 0xFF) << 16) |
+          ((digest[2] & 0xFF) << 8) |
+          (digest[3] & 0xFF);
+      final pos = raw & 0x7FFFFFFF;
+      final collidingHex = pos < 0x10000000 ? pos + 0x10000000 : pos;
+      final hexStr =
+          '0x${collidingHex.toRadixString(16).toUpperCase().padLeft(8, '0')}';
+
+      await testBuilder(
+        stealthEnumBuilder(BuilderOptions.empty),
+        _withStealthEnum({
+          'a|lib/collision.dart': '''
+import 'package:stealth_enum/stealth_enum.dart';
+part 'collision.g.dart';
+
+@StealthEnum(key: '$key')
+enum _CollisionTest {
+  @StealthValue($hexStr)
+  first,
+  second,
+}
+''',
+        }),
+        outputs: {
+          'a|lib/collision.stealth_enum.g.part': decodedMatches(
+            allOf([
+              contains(
+                  'static const CollisionTest first = CollisionTest._($hexStr);'),
+              isNot(contains(
+                  'static const CollisionTest second = CollisionTest._($hexStr);')),
+            ]),
+          ),
+        },
+      );
+    });
+
+    test(
+        'CLI migrate handles AddressType firstWhere lambda, --enums, --key, --use-when, library/import/part, and file paths',
+        () {
+      final tempDir =
+          Directory.systemTemp.createTempSync('stealth_enum_cli_ext_');
+      try {
+        final libDir = Directory(p.join(tempDir.path, 'lib'))..createSync();
+        final addrFile = File(p.join(libDir.path, 'address.dart'))
+          ..writeAsStringSync('''
+library address_lib;
+
+import 'dart:core';
+
+/// Address type doc.
+enum AddressType { home, office }
+
+enum IgnoredEnum { x, y }
+''');
+        final modelFile = File(p.join(libDir.path, 'model.dart'))
+          ..writeAsStringSync('''
+import 'address.dart';
+
+AddressType parseType(Map<String, dynamic> json) {
+  final defaultVal = AddressType.home;
+  print(defaultVal.name);
+  for (final t in AddressType.values) {
+    print(t.name);
+  }
+  return AddressType.values.firstWhere(
+    (e) => e.name == json['type'],
+    orElse: () => AddressType.home,
+  );
+}
+
+String describe(AddressType t) => switch (t) {
+  AddressType.home => 'Home',
+  AddressType.office => 'Office',
+};
+
+void act(AddressType t) {
+  switch (t) {
+    case AddressType.home:
+      print(1);
+    case AddressType.office:
+      print(2);
+  }
+}
+
+int grouped(AddressType t) => switch (t) {
+  AddressType.home || AddressType.office => 1,
+};
+''');
+
+        final res = StealthCliEngine.migrate(
+          paths: [addrFile.path, modelFile.path],
+          targetEnums: {'AddressType'},
+          secretKey: 'cli_test_secret_key_24_chars_min',
+          useWhen: true,
+        );
+        expect(res.migratedEnums, equals(['AddressType']));
+        final addrSrc = addrFile.readAsStringSync();
+        expect(
+            addrSrc,
+            contains(
+                "@StealthEnum(key: 'cli_test_secret_key_24_chars_min', generateName: true)"));
+        expect(addrSrc,
+            contains("import 'package:stealth_enum/stealth_enum.dart';"));
+        expect(addrSrc, contains("part 'address.g.dart';"));
+        expect(addrSrc, contains('enum _AddressType { home, office }'));
+        expect(addrSrc, contains('enum IgnoredEnum { x, y }'));
+
+        final modelSrc = modelFile.readAsStringSync();
+        expect(modelSrc,
+            contains("t.when(home: () => 'Home', office: () => 'Office')"));
+        expect(modelSrc, contains("default:\n      throw StateError('');"));
+        expect(modelSrc, contains("_ => throw StateError('')"));
+
+        // Running migrate again yields no eligible enums
+        final emptyRes = StealthCliEngine.migrate(
+          paths: [libDir.path],
+          targetEnums: {'AddressType'},
+        );
+        expect(emptyRes.migratedEnums, isEmpty);
+      } finally {
+        tempDir.deleteSync(recursive: true);
+      }
+    });
+
+    test(
+        'CLI revert handles shared .g.dart, --enums, --plain return blocks, and empty runs',
+        () {
+      final tempDir =
+          Directory.systemTemp.createTempSync('stealth_enum_revert_ext_');
+      try {
+        final libDir = Directory(p.join(tempDir.path, 'lib'))..createSync();
+        final sharedFile = File(p.join(libDir.path, 'shared.dart'))
+          ..writeAsStringSync('''
+import 'package:stealth_enum/stealth_enum.dart';
+
+part 'shared.g.dart';
+
+@StealthEnum(key: 'revert_test_secret_key_24_chars_1')
+enum _Mode {
+  @StealthValue(0x10000001)
+  fast,
+  slow,
+}
+
+@StealthEnum()
+enum _Kept { a, b }
+
+String runMode(_Mode dummy, dynamic m) => m.when(
+  fast: () {
+    return 'F';
+  },
+  slow: () => 'S',
+);
+''');
+        File(p.join(libDir.path, 'shared.g.dart')).writeAsStringSync('''
+part of 'shared.dart';
+// StealthEnumGenerator
+// JsonSerializableGenerator
+''');
+
+        final res = StealthCliEngine.revert(
+          paths: [libDir.path],
+          targetEnums: {'Mode'},
+          plain: true,
+        );
+        expect(res.revertedEnums, equals(['Mode']));
+        expect(res.deletedFiles, isEmpty);
+        expect(sharedFile.readAsStringSync(), contains('enum Mode {'));
+        expect(sharedFile.readAsStringSync(), contains('enum _Kept { a, b }'));
+        expect(
+          sharedFile.readAsStringSync(),
+          contains("switch (m) { Mode.fast => 'F', Mode.slow => 'S' }"),
+        );
+
+        // Now revert _Kept (without deleting shared.g.dart due to JsonSerializableGenerator)
+        final res2 = StealthCliEngine.revert(paths: [libDir.path]);
+        expect(res2.revertedEnums, equals(['Kept']));
+        expect(res2.notes, anyElement(contains('JsonSerializableGenerator')));
+
+        // Running revert again finds nothing
+        final emptyRevert = StealthCliEngine.revert(paths: [libDir.path]);
+        expect(emptyRevert.revertedEnums, isEmpty);
+      } finally {
+        tempDir.deleteSync(recursive: true);
+      }
+    });
+
+    test(
+        'CLI check reports all diagnostics (non-private, strict strings, requireKey, missing switch cases/catch-alls)',
+        () {
+      final tempDir =
+          Directory.systemTemp.createTempSync('stealth_enum_check_ext_');
+      try {
+        final libDir = Directory(p.join(tempDir.path, 'lib'))..createSync();
+        File(p.join(libDir.path, 'issues.dart')).writeAsStringSync('''
+import 'package:stealth_enum/stealth_enum.dart';
+
+@StealthEnum(generateName: true, obfuscateNames: false, obfuscateStringFields: false)
+enum PublicBad { one, two, three }
+
+int f1(PublicBad x) => switch (x) {
+  PublicBad.one || PublicBad.two => 1,
+};
+
+void f2(PublicBad x) {
+  switch (x) {
+    case PublicBad.one:
+      break;
+    default:
+      throw StateError('');
+  }
+}
+
+void f3(PublicBad x) {
+  switch (x) {
+    case PublicBad.one:
+      break;
+  }
+}
+''');
+
+        final res = StealthCliEngine.check(
+          paths: [libDir.path],
+          strictStrings: true,
+          requireKey: true,
+          requireExhaustiveAll: true,
+        );
+        expect(res.hasErrors, isTrue);
+        final msgs = res.issues.map((i) => i.toString()).toList();
+        expect(msgs, anyElement(contains('must be private')));
+        expect(msgs, anyElement(contains('obfuscateNames: false')));
+        expect(msgs, anyElement(contains('disables obfuscateStringFields')));
+        expect(msgs, anyElement(contains('has no enum-level key')));
+        expect(msgs, anyElement(contains('missing case(s) three')));
+        expect(msgs, anyElement(contains('missing case(s) two, three')));
+        expect(msgs, anyElement(contains('no fail-closed wildcard branch')));
+        expect(msgs, anyElement(contains('no fail-closed default branch')));
+      } finally {
+        tempDir.deleteSync(recursive: true);
+      }
     });
   });
 }

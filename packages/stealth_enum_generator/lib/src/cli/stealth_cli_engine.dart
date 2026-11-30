@@ -1029,8 +1029,30 @@ class _NameUsageVisitor extends RecursiveAstVisitor<void> {
           _varTypes[v.name.lexeme] = typeName;
         }
       }
+    } else {
+      for (final v in node.variables) {
+        final init = v.initializer;
+        if (init is PrefixedIdentifier &&
+            targetEnums.contains(init.prefix.name)) {
+          _varTypes[v.name.lexeme] = init.prefix.name;
+        }
+      }
     }
     super.visitVariableDeclarationList(node);
+  }
+
+  @override
+  void visitForStatement(ForStatement node) {
+    final loop = node.forLoopParts;
+    if (loop is ForEachPartsWithDeclaration) {
+      final iterable = loop.iterable;
+      if (iterable is PrefixedIdentifier &&
+          iterable.identifier.name == 'values' &&
+          targetEnums.contains(iterable.prefix.name)) {
+        _varTypes[loop.loopVariable.name.lexeme] = iterable.prefix.name;
+      }
+    }
+    super.visitForStatement(node);
   }
 
   @override
@@ -1081,13 +1103,31 @@ class _NameUsageVisitor extends RecursiveAstVisitor<void> {
 
   @override
   void visitMethodInvocation(MethodInvocation node) {
-    if (node.methodName.name == 'byName' ||
-        node.methodName.name == 'asNameMap') {
-      final target = node.target;
-      if (target is PrefixedIdentifier &&
-          target.identifier.name == 'values' &&
-          targetEnums.contains(target.prefix.name)) {
+    final target = node.target;
+    if (target is PrefixedIdentifier &&
+        target.identifier.name == 'values' &&
+        targetEnums.contains(target.prefix.name)) {
+      if (node.methodName.name == 'byName' ||
+          node.methodName.name == 'tryByName' ||
+          node.methodName.name == 'asNameMap') {
         enumsUsingName.add(target.prefix.name);
+      }
+      // Bind closure parameter types for `Enum.values.firstWhere((e) => e.name == ...)`
+      for (final arg in node.argumentList.arguments) {
+        final expr = namedArgumentParts(arg)?.expression ??
+            (arg is Expression ? arg : null);
+        if (expr is FunctionExpression) {
+          final params = expr.parameters?.parameters;
+          if (params != null && params.isNotEmpty) {
+            final dynamic first = params.first;
+            try {
+              final paramName = first.name?.lexeme as String?;
+              if (paramName != null) {
+                _varTypes[paramName] = target.prefix.name;
+              }
+            } catch (_) {}
+          }
+        }
       }
     }
     super.visitMethodInvocation(node);

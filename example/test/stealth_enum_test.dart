@@ -483,6 +483,143 @@ void main() {
           'enterprise': MembershipTier.enterprise,
         }),
       );
+      expect(
+        () => MembershipTier.fromRawValue(0x11111111).name,
+        throwsA(isA<StateError>()),
+      );
+      // Matches AddressModel.fromJson firstWhere pattern directly
+      final parsed = MembershipTier.values.firstWhere(
+        (e) => e.name == 'pro',
+        orElse: () => MembershipTier.free,
+      );
+      expect(parsed, equals(MembershipTier.pro));
+    });
+
+    test('MembershipTier index, debugName, json, when, maybeWhen & fail-closed',
+        () {
+      expect(MembershipTier.free.index, equals(0));
+      expect(MembershipTier.pro.index, equals(1));
+      expect(MembershipTier.enterprise.index, equals(2));
+      expect(
+        () => MembershipTier.fromRawValue(0x11111111).index,
+        throwsA(isA<StateError>()),
+      );
+
+      expect(MembershipTier.free.debugName, equals('free'));
+      expect(MembershipTier.pro.debugName, equals('pro'));
+      expect(MembershipTier.enterprise.debugName, equals('enterprise'));
+      expect(
+        MembershipTier.fromRawValue(0x11111111).debugName,
+        equals('unknown'),
+      );
+
+      for (final tier in MembershipTier.values) {
+        expect(MembershipTier.tryFromRawValue(tier.rawValue), equals(tier));
+        expect(tier.isValid, isTrue);
+        expect(MembershipTier.fromJson(tier.toJson()), equals(tier));
+        expect(MembershipTier.toJsonValue(tier), equals(tier.rawValue));
+      }
+      final invalid = MembershipTier.fromRawValue(0x11111111);
+      expect(MembershipTier.tryFromRawValue(0x11111111), isNull);
+      expect(invalid.isValid, isFalse);
+      expect(() => invalid.priceCents, throwsA(isA<StateError>()));
+      expect(() => invalid.isPaid, throwsA(isA<StateError>()));
+      expect(() => invalid.badgeCode, throwsA(isA<StateError>()));
+
+      expect(
+        MembershipTier.pro.when(
+          free: () => 'f',
+          pro: () => 'p',
+          enterprise: () => 'e',
+        ),
+        equals('p'),
+      );
+      expect(
+        () => invalid.when(
+          free: () => 'f',
+          pro: () => 'p',
+          enterprise: () => 'e',
+        ),
+        throwsA(isA<StateError>()),
+      );
+      expect(
+        MembershipTier.free.maybeWhen(
+          pro: () => 'p',
+          orElse: () => 'other',
+        ),
+        equals('other'),
+      );
+      expect(
+        MembershipTier.pro.maybeWhen(
+          pro: () => 'p',
+          orElse: () => 'other',
+        ),
+        equals('p'),
+      );
+    });
+
+    test('SubscriptionStatus, AppTheme, and PaymentGateway v3.0 members', () {
+      // SubscriptionStatus
+      expect(SubscriptionStatus.trial.index, equals(0));
+      expect(SubscriptionStatus.active.index, equals(1));
+      expect(SubscriptionStatus.expired.index, equals(2));
+      expect(SubscriptionStatus.cancelled.index, equals(3));
+      expect(
+        () => SubscriptionStatus.fromRawValue(0x11111111).index,
+        throwsA(isA<StateError>()),
+      );
+      expect(SubscriptionStatus.trial.debugName, equals('trial'));
+      expect(SubscriptionStatus.active.debugName, equals('active'));
+      expect(SubscriptionStatus.expired.debugName, equals('expired'));
+      expect(SubscriptionStatus.cancelled.debugName, equals('cancelled'));
+      expect(
+        SubscriptionStatus.fromRawValue(0x11111111).debugName,
+        equals('unknown'),
+      );
+      expect(
+        SubscriptionStatus.toJsonValue(SubscriptionStatus.active),
+        equals(SubscriptionStatus.active.rawValue),
+      );
+
+      // AppTheme
+      expect(AppTheme.light.index, equals(0));
+      expect(AppTheme.dark.index, equals(1));
+      expect(AppTheme.system.index, equals(2));
+      expect(
+        () => AppTheme.fromRawValue(0x11111111).index,
+        throwsA(isA<StateError>()),
+      );
+      expect(AppTheme.light.debugName, equals('light'));
+      expect(AppTheme.dark.debugName, equals('dark'));
+      expect(AppTheme.system.debugName, equals('system'));
+      expect(
+        AppTheme.fromRawValue(0x11111111).debugName,
+        equals('unknown'),
+      );
+      expect(
+        AppTheme.toJsonValue(AppTheme.dark),
+        equals(AppTheme.dark.rawValue),
+      );
+
+      // PaymentGateway
+      expect(PaymentGateway.stripe.index, equals(0));
+      expect(PaymentGateway.applePay.index, equals(1));
+      expect(PaymentGateway.googlePay.index, equals(2));
+      expect(
+        () => PaymentGateway.fromRawValue(0x11111111).index,
+        throwsA(isA<StateError>()),
+      );
+      expect(PaymentGateway.stripe.debugName, equals('stripe'));
+      expect(PaymentGateway.applePay.debugName, equals('applePay'));
+      expect(PaymentGateway.googlePay.debugName, equals('googlePay'));
+      expect(
+        PaymentGateway.fromRawValue(0x11111111).debugName,
+        equals('unknown'),
+      );
+      expect(
+        PaymentGateway.toJsonValue(PaymentGateway.googlePay),
+        equals(PaymentGateway.googlePay.rawValue),
+      );
     });
   });
 }
