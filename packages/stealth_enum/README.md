@@ -12,7 +12,7 @@
   <a href="https://ko-fi.com/N7K021PF59"><img src="https://raw.githubusercontent.com/aslamambiloly/curved_navigation_bar_pro/main/doc/coffee.png" alt="Support me on Ko-fi" width="400"></a>
 </p>
 
-A Zero Overhead Dart & Flutter code generator that hides enum metadata, randomizes enum values, preserves **full enhanced-enum & standard Dart enum ergonomics**, and makes AOT binaries harder to reverse engineer (REA, Blutter, Ghidra etc.).
+A zero-overhead Dart & Flutter defense-in-depth code generator that eliminates enum string anchors and sequential jump tables from compiled AOT binaries while preserving **enhanced-enum & standard Dart enum ergonomics**.
 
 ## The `Issue` : (
 You maybe already doing:
@@ -52,7 +52,7 @@ Not much! Just make your enum private and add `@StealthEnum()` (or run `dart run
   <img src="https://raw.githubusercontent.com/aslamambiloly/stealth_enum_workspace/main/doc/difference-rounded.png" width="550" alt="Code difference"/>
 </p>
 
-**Sabaaaash! That's it!** You just protected yourself from AI-assisted reverse engineering attacks.
+Done — your enum string tables and sequential jump tables are stripped from the AOT binary, removing one easy anchor for static analysis.
 
 Now run:
 
@@ -68,12 +68,31 @@ And enjoy using the **same enum name**, **enhanced enum fields & methods**, **`.
   <img src="https://raw.githubusercontent.com/aslamambiloly/stealth_enum_workspace/main/doc/before-after.png" width="550" alt="Before and After"/>
 </p>
 
+## Threat Model: What It Raises the Cost Of vs. What It Doesn't
+
+`stealth_enum` is a **narrow, defense-in-depth static hardening layer** — intended for apps with sensitive client-side logic that already apply baseline protections (`--obfuscate --split-debug-info`, certificate pinning, integrity checks).
+
+| Scope | What `stealth_enum` DOES | What `stealth_enum` DOES NOT do |
+|---|---|---|
+| **Static Object Pool (`pp.txt`)** | Erases private source enum names and avoids plain-text literals (using XOR byte arrays if `generateName: true`). | Does **not** hide other string literals in your app (API URLs, JSON keys, error messages, platform channel names, UI copy). |
+| **Constants & Jump Tables** | Replaces `0, 1, 2` indices with independent 32-bit hex values; with a secret `key:`, prevents offline hash-to-name dictionary reversal. | Does **not** hide surrounding control flow — an analyst reading `CMP W0, #0x18C38206` can still infer what the branch does from its destination. |
+| **Runtime & Tampering** | Fails closed (`StateError('')`) on unknown raw ints in `.when()` without leaking variant strings. | Does **not** stop **Frida hooking or binary patching**. Client-side gates for roles, paywalls, or entitlements are always bypassable on a compromised device — **enforce authorization server-side**. |
+| **XOR `.name` & `String` fields** | Keeps strings out of `strings` / Blutter `pp.txt` static scans. | Is **obfuscation, not encryption** — both the XOR data and decoder ship in the binary and can be recovered via dynamic hooking or disassembly. |
+
+**Practical trade-offs to weigh before adopting:**
+- Native Dart `switch` loses compiler exhaustiveness on extension types (`int` representation) and requires `_ => throw StateError('')`; use `.when()` or run `dart run stealth_enum_generator:check` in CI.
+- Requires `build_runner` for annotated enums (use **Selective Stealth** below — keep plain UI enums untouched).
+- Release `.debugName` logs show hex (`0x18C38206`) rather than names.
+- Reordering/adding/removing constants does **not** change existing `rawValue`s, but rotating `key:` or renaming constants does — freeze persisted DB/API values with `@StealthValue`.
+
 > [!TIP]
 > **Best Practice — Selective Stealth & Zero Lock-In:**
-> You do **not** need to obfuscate harmless UI enums (`ButtonSize`, `TabOrder`, `SortDirection`). Apply `@StealthEnum()` to **security-sensitive enums** (paywalls, subscription tiers, admin/permission gates, feature flags, anti-tamper states).
+> You do **not** need to obfuscate harmless UI enums (`ButtonSize`, `TabOrder`, `SortDirection`). Apply `@StealthEnum()` only to **security-sensitive enums** (paywalls, subscription tiers, admin/permission gates, feature flags, anti-tamper states).
 > Prefer prototyping with normal Dart enums first? Write standard enums during early prototyping, convert selectively in one command with `dart run stealth_enum_generator:migrate`, and cleanly undo anytime with `dart run stealth_enum_generator:revert`.
 
 ## Table of Contents
+
+- [Threat Model: What It Raises the Cost Of vs. What It Doesn't](#threat-model-what-it-raises-the-cost-of-vs-what-it-doesnt)
 
 - [Compatibility](#compatibility)
 - [Features](#features)
@@ -584,7 +603,7 @@ Standard enums are often serialized as strings (`.name`) or sequential indices (
 |---|---|---|
 | **Default Salt** | ⚠️ **Low** — Default salt is public in the open-source generator. | Prototyping and internal enums with no security sensitivity. |
 | **`seed: <int>`** | ⚠️ **Low** — 32-bit space ($2^{32} \approx 4.29 \times 10^9$) can be brute-forced. | Preventing accidental value collisions across enums. |
-| **`key: '<secret>'`** | 🛡️ **Cryptographically Secure** — 128+ bit entropy makes dictionary and brute-force attacks infeasible. | **Production security-sensitive enums (roles, entitlements, feature flags).** |
+| **`key: '<secret>'`** | 🛡️ **Preimage / Dictionary Resistant** — 128+ bit entropy makes offline hash-to-name dictionary reversal of hex constants infeasible (still pair with server-side enforcement). | **Production security-sensitive enums (roles, entitlements, feature flags).** |
 
 Generate a 24-character random URL-safe secret in your terminal:
 ```bash

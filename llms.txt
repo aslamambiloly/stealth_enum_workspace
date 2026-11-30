@@ -1,6 +1,6 @@
 # stealth_enum
 
-> Zero-overhead Dart & Flutter code generator that eliminates enum metadata from compiled AOT binaries (libapp.so), neutralizing AI-driven decompiler analysis (REA, Blutter, Ghidra) while preserving full enhanced-enum and standard enum ergonomics.
+> Zero-overhead Dart & Flutter code generator that strips enum metadata and sequential jump tables from compiled AOT binaries (libapp.so) as a defense-in-depth hardening layer against static analysis (REA, Blutter, Ghidra), while preserving enhanced-enum and standard enum ergonomics.
 
 ## Overview
 
@@ -164,13 +164,14 @@ final zeroAlloc = AddressType.values.tryByName(json['type']?.toString() ?? '') ?
 // In toJson(): use `'type': type.name` for strings, or `'type': type.toJson()` for integers.
 ```
 
-## Security Threat Model & Technical Details
+## Security Threat Model & Boundaries
 
-1. **Object Pool String Erasure:** Private source enums are discarded completely by Dart's AOT tree-shaker.
-2. **XOR Byte-Array String Obfuscation:** When `generateName: true` (with `obfuscateNames: true`, default) or enhanced `String` fields (`obfuscateStringFields: true`, default) are used, strings are encoded as HMAC-keyed UTF-16 XOR `const <int>[...]` arrays rather than plain-text literals, leaving zero plain-text strings in `pp.txt`.
-3. **Release-Stripped `.debugName`:** Uses `assert()` so debug/test builds get readable variant names while release/profile AOT binaries strip all variant strings and fall back to hex.
-4. **Entropy vs. Sequential Jump Tables:** High-entropy 32-bit hex constants (`0x10000000..0x7FFFFFFF`) derived via HMAC-SHA256 over `'$publicName::$fieldName'`.
-5. **Fail-Closed & Private Enforcement:** Rejects public enums, reserves `index`/`name`/`debugName`/`toJsonValue`/`fromRawValue`/etc., rejects public placeholder keys, enforces `require_key` (>= 24 chars), and supports `forbid_plaintext_strings: true`.
+1. **Defense-in-Depth Only (Enforce Real Auth Server-Side):** Client-side role, paywall, and entitlement checks remain bypassable at runtime via Frida hooking or binary patching regardless of enum representation. `stealth_enum` raises static reverse-engineering cost; it does not make client checks tamper-proof.
+2. **Object Pool String Erasure:** Private source enums are discarded completely by Dart's AOT tree-shaker, removing enum/constant names from `pp.txt`. Other app string literals (URLs, JSON keys, error strings) and surrounding branch control flow remain visible in binaries.
+3. **XOR Byte-Array String Obfuscation:** When `generateName: true` (`obfuscateNames: true`, default) or enhanced `String` fields (`obfuscateStringFields: true`, default) are used, strings are stored as HMAC-keyed UTF-16 XOR `const <int>[...]` arrays so static `strings` / `pp.txt` scans see no plain-text enum names. Note that XOR is static-pool obfuscation, not encryption (decoder + data ship in the binary).
+4. **Release-Stripped `.debugName`:** Uses `assert()` so debug/test builds get readable variant names while release/profile AOT binaries strip variant strings and fall back to hex.
+5. **Preimage-Resistant Constants vs. Sequential Jump Tables:** Independent 32-bit hex constants (`0x10000000..0x7FFFFFFF`) derived via HMAC-SHA256 over `'$publicName::$fieldName'`. Using a secret `key:` prevents offline hash-to-name dictionary reversal of hex constants; reordering constants does not shift `rawValue`s, though rotating `key:` or renaming variants does (freeze persisted schemas with `@StealthValue`).
+6. **Fail-Closed & CI Guards:** Rejects public enums, reserves `index`/`name`/`debugName`/`toJsonValue`/`fromRawValue`/etc., rejects public placeholder keys, enforces `require_key` (>= 24 chars), and supports `forbid_plaintext_strings: true`.
 
 ## API & Configuration Options
 

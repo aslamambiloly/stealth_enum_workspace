@@ -14,7 +14,7 @@
 
 The companion `build_runner` code generator and CLI toolkit for [`stealth_enum`](https://pub.dev/packages/stealth_enum).
 
-This package transforms `@StealthEnum()` annotated private Dart enums (including enhanced enums with fields, constructors, getters, and methods) into zero-cost, obfuscated Dart 3 extension types to neutralize AI-driven reverse engineering pipelines (REA, Blutter, Ghidra).
+This package transforms `@StealthEnum()` annotated private Dart enums (including enhanced enums with fields, constructors, getters, and methods) into zero-cost, obfuscated Dart 3 extension types as a defense-in-depth layer against static AOT analysis (REA, Blutter, Ghidra).
 
 ## Getting started
 
