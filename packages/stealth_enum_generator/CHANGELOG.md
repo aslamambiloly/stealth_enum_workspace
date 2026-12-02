@@ -1,3 +1,7 @@
+## 3.0.3
+
+* **Documentation**: Synced package version references (`^3.0.3`), examples, and `llms.txt` alongside `stealth_enum` `3.0.3`.
+
 ## 3.0.2
 
 * **Documentation**: Synced README and `llms.txt` with an upfront **Threat Model: What It Raises the Cost Of vs. What It Doesn't** section, explicit client-side vs. server-side security boundaries, and tighter defense-in-depth framing.

@@ -70,23 +70,23 @@ And enjoy using the **same enum name**, **enhanced enum fields & methods**, **`.
 
 ## Threat Model: What It Raises the Cost Of vs. What It Doesn't
 
-`stealth_enum` is a **narrow, defense-in-depth static hardening layer** — intended for apps with sensitive client-side logic that already apply baseline protections (`--obfuscate --split-debug-info`, certificate pinning, integrity checks).
+`stealth_enum` is a **narrow, defense-in-depth static hardening layer** intended for apps with sensitive client-side logic that already apply baseline protections (`--obfuscate --split-debug-info`, certificate pinning, integrity checks).
 
 | Scope | What `stealth_enum` DOES | What `stealth_enum` DOES NOT do |
 |---|---|---|
 | **Static Object Pool (`pp.txt`)** | Erases private source enum names and avoids plain-text literals (using XOR byte arrays if `generateName: true`). | Does **not** hide other string literals in your app (API URLs, JSON keys, error messages, platform channel names, UI copy). |
-| **Constants & Jump Tables** | Replaces `0, 1, 2` indices with independent 32-bit hex values; with a secret `key:`, prevents offline hash-to-name dictionary reversal. | Does **not** hide surrounding control flow — an analyst reading `CMP W0, #0x18C38206` can still infer what the branch does from its destination. |
-| **Runtime & Tampering** | Fails closed (`StateError('')`) on unknown raw ints in `.when()` without leaking variant strings. | Does **not** stop **Frida hooking or binary patching**. Client-side gates for roles, paywalls, or entitlements are always bypassable on a compromised device — **enforce authorization server-side**. |
-| **XOR `.name` & `String` fields** | Keeps strings out of `strings` / Blutter `pp.txt` static scans. | Is **obfuscation, not encryption** — both the XOR data and decoder ship in the binary and can be recovered via dynamic hooking or disassembly. |
+| **Constants & Jump Tables** | Replaces `0, 1, 2` indices with independent 32-bit hex values; with a secret `key:`, prevents offline hash-to-name dictionary reversal. | Does **not** hide surrounding control flow: an analyst reading `CMP W0, #0x18C38206` can still infer what the branch does from its destination. |
+| **Runtime & Tampering** | Fails closed (`StateError('')`) on unknown raw ints in `.when()` without leaking variant strings. | Does **not** stop **Frida hooking or binary patching**. Client-side gates for roles, paywalls, or entitlements are always bypassable on a compromised device, so **enforce authorization server-side**. |
+| **XOR `.name` & `String` fields** | Keeps strings out of `strings` / Blutter `pp.txt` static scans. | Is **obfuscation, not encryption**: both the XOR data and decoder ship in the binary and can be recovered via dynamic hooking or disassembly. |
 
 **Practical trade-offs to weigh before adopting:**
 - Native Dart `switch` loses compiler exhaustiveness on extension types (`int` representation) and requires `_ => throw StateError('')`; use `.when()` or run `dart run stealth_enum_generator:check` in CI.
-- Requires `build_runner` for annotated enums (use **Selective Stealth** below — keep plain UI enums untouched).
+- Requires `build_runner` for annotated enums (use **Selective Stealth** below and keep plain UI enums untouched).
 - Release `.debugName` logs show hex (`0x18C38206`) rather than names.
-- Reordering/adding/removing constants does **not** change existing `rawValue`s, but rotating `key:` or renaming constants does — freeze persisted DB/API values with `@StealthValue`.
+- Reordering/adding/removing constants does **not** change existing `rawValue`s, but rotating `key:` or renaming constants does. Freeze persisted DB/API values with `@StealthValue`.
 
 > [!TIP]
-> **Best Practice — Selective Stealth & Zero Lock-In:**
+> **Best Practice: Selective Stealth & Zero Lock-In**
 > You do **not** need to obfuscate harmless UI enums (`ButtonSize`, `TabOrder`, `SortDirection`). Apply `@StealthEnum()` only to **security-sensitive enums** (paywalls, subscription tiers, admin/permission gates, feature flags, anti-tamper states).
 > Prefer prototyping with normal Dart enums first? Write standard enums during early prototyping, convert selectively in one command with `dart run stealth_enum_generator:migrate`, and cleanly undo anytime with `dart run stealth_enum_generator:revert`.
 
@@ -110,8 +110,8 @@ And enjoy using the **same enum name**, **enhanced enum fields & methods**, **`.
   - [Zero-Overhead JSON Serialization (`toJson` / `toJsonValue` / `fromJson`)](#zero-overhead-json-serialization-tojson--tojsonvalue--fromjson)
   - [Explicit Values for Databases & APIs (`@StealthValue`)](#explicit-values-for-databases--apis-stealthvalue)
 - [One-Command Migration & Revert CLI (Zero Lock-In)](#one-command-migration--revert-cli-zero-lock-in)
-- [Migration Guide (Standard Enum & v2.x → v3.0.0)](#migration-guide-standard-enum--v2x--v300)
-  - [Upgrading from 2.x to 3.0.0](#upgrading-from-2x-to-300)
+- [Migration Guide (Standard Enum & v2.x → v3.x)](#migration-guide-standard-enum--v2x--v3x)
+  - [Upgrading from 2.x to 3.x](#upgrading-from-2x-to-3x)
   - [Step-by-step migration from standard enum](#step-by-step-migration-from-standard-enum)
   - [Pattern matching](#pattern-matching)
   - [Serialization / JSON](#serialization--json)
@@ -138,7 +138,7 @@ And enjoy using the **same enum name**, **enhanced enum fields & methods**, **`.
 ## Features
 
 - **Zero Binary String Footprint**: Completely removes enum and constant names from compiled AOT binaries.
-- **Full Enhanced-Enum Parity (v3.0+)**: Supports `final` fields, `const` constructors, custom getters, methods, operators, static members, and factory constructors — including automatic XOR obfuscation of `String` fields.
+- **Full Enhanced-Enum Parity (v3.0+)**: Supports `final` fields, `const` constructors, custom getters, methods, operators, static members, and factory constructors, including automatic XOR obfuscation of `String` fields.
 - **Standard Enum API Names (v3.0+)**:
   - `.index` (`0, 1, 2...` in declaration order, completely tree-shaken unless called).
   - `.debugName` (`assert()`-guarded so debug/test builds print `'admin'` while release AOT strips all strings and prints `'0x...'`).
@@ -146,13 +146,13 @@ And enjoy using the **same enum name**, **enhanced enum fields & methods**, **`.
 - **Non-Sequential Entropy**: Replaces predictable sequential indices with high-entropy 32-bit hex values derived via HMAC-SHA256.
 - **Zero Runtime Overhead**: Built on Dart 3.3+ `extension type const` over primitive `int` with zero heap allocation and zero boxing.
 - **Inlined Pattern Matching & Native `switch` Support**: Use `.when()` / `.maybeWhen()` (`@pragma('vm:prefer-inline')`) or native Dart `switch` verified statically with `dart run stealth_enum_generator:check`.
-- **One-Command `migrate` & `revert` CLIs**: Zero vendor lock-in — convert existing enums in seconds and revert cleanly back to standalone Dart enums anytime.
+- **One-Command `migrate` & `revert` CLIs**: Zero vendor lock-in. Convert existing enums in seconds and revert cleanly back to standalone Dart enums anytime.
 - **Pure Dart**: Zero native code, zero CocoaPods or Gradle headaches.
 - **AOT Verification Script**: Included shell script proves string removal empirically on your own machine.
 
 <div align="center">
 
-| Feature | Standard Dart `enum` | `@StealthEnum` (v3.0.0) |
+| Feature | Standard Dart `enum` | `@StealthEnum` (v3.0+) |
 |:---:|:---:|:---:|
 | **Strings in Binary** | Plain-text in Object Pool (`pp.txt`) | **Zero** strings in binary (even with XOR `.name` & XOR `String` fields) |
 | **Index Pattern** | Sequential `0, 1, 2, 3` (jump tables) | Non-sequential 32-bit hex (`0x4B91E20A`) + tree-shaken `.index` |
@@ -173,11 +173,11 @@ Add `stealth_enum` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  stealth_enum: ^3.0.2
+  stealth_enum: ^3.0.3
 
 dev_dependencies:
   build_runner: ^2.4.0
-  stealth_enum_generator: ^3.0.2
+  stealth_enum_generator: ^3.0.3
 ```
 
 Then run:
@@ -271,7 +271,7 @@ void main() {
 
 ### Enhanced Enums (fields, constructors, getters & methods)
 
-`stealth_enum` v3.0.0 preserves full enhanced-enum features. Declare `final` fields, `const` constructors, custom getters, methods, static fields/methods, and even internal `switch (this)` expressions directly on your private enum:
+`stealth_enum` preserves full enhanced-enum features. Declare `final` fields, `const` constructors, custom getters, methods, static fields/methods, and even internal `switch (this)` expressions directly on your private enum:
 
 ```dart
 // lib/membership_tier.dart
@@ -457,7 +457,7 @@ type: AddressType.values.tryByName(json['type']?.toString() ?? '') ??
 // 3. In toJson():
 // - If your backend expects strings ('home' / 'office'):
 'type': type.name,
-// - If your backend expects integers (maximum stealth — leave generateName: false):
+// - If your backend expects integers (maximum stealth: leave generateName: false):
 'type': type.toJson(),
 ```
 
@@ -525,12 +525,12 @@ dart run stealth_enum_generator:revert --plain
 
 ---
 
-## Migration Guide (Standard Enum & v2.x → v3.0.0)
+## Migration Guide (Standard Enum & v2.x → v3.x)
 
-### Upgrading from 2.x to 3.0.0
+### Upgrading from 2.x to 3.x
 
 - **Zero hash churn**: All HMAC-SHA256 derived 32-bit hex values are **100% identical** to 2.2.0–2.2.7.
-- **Update both packages** in `pubspec.yaml` to `^3.0.0` and re-run `dart run build_runner build --delete-conflicting-outputs`.
+- **Update both packages** in `pubspec.yaml` to `^3.0.3` and re-run `dart run build_runner build --delete-conflicting-outputs`.
 - **Reserved names**: `index`, `name`, `debugName`, and `toJsonValue` are now reserved (matching standard Dart `enum` rules). Rename any enum variant named `index`, `name`, `debugName`, or `toJsonValue`.
 - **Upgrading from `generateLabel: true` (recommended)**: Switch `@StealthEnum(generateLabel: true)` → `@StealthEnum(generateName: true)` and replace `.label` / `EnumType.byLabel(s)` with standard `.name` / `EnumType.values.byName(s)` (or `tryByName(s)`). By default, `generateName: true` uses XOR byte arrays (`obfuscateNames: true`) so plain-text names stay out of the binary! (`generateLabel` still works if you need backwards compatibility.)
 - **Enhanced enums**: If you previously maintained parallel `extension` getters alongside a `@StealthEnum`, you can now place `final` fields, constructors, getters, and methods directly inside the private `_MyEnum`.
@@ -547,7 +547,7 @@ enum UserRole {
 }
 ```
 
-**After** (stealth_enum — or run `dart run stealth_enum_generator:migrate`):
+**After** (`stealth_enum`, or run `dart run stealth_enum_generator:migrate`):
 ```dart
 // ignore_for_file: unused_element, unused_field
 
@@ -571,7 +571,7 @@ dart run build_runner build --delete-conflicting-outputs
 
 ### Pattern matching
 
-| Standard enum | stealth_enum (v3.0.0) |
+| Standard enum | stealth_enum |
 |---|---|
 | `switch (role) { ... }` | `role.when(...)` OR native `switch (role) { ... _ => throw StateError('') }` + `stealth_enum_generator:check` |
 | Non-exhaustive `switch` | `.maybeWhen(orElse: ...)` or `switch` with fallback |
@@ -601,9 +601,9 @@ Standard enums are often serialized as strings (`.name`) or sequential indices (
 
 | Mechanism | Resistance to Dictionary & Rainbow Table Recovery | Best Used For |
 |---|---|---|
-| **Default Salt** | ⚠️ **Low** — Default salt is public in the open-source generator. | Prototyping and internal enums with no security sensitivity. |
-| **`seed: <int>`** | ⚠️ **Low** — 32-bit space ($2^{32} \approx 4.29 \times 10^9$) can be brute-forced. | Preventing accidental value collisions across enums. |
-| **`key: '<secret>'`** | 🛡️ **Preimage / Dictionary Resistant** — 128+ bit entropy makes offline hash-to-name dictionary reversal of hex constants infeasible (still pair with server-side enforcement). | **Production security-sensitive enums (roles, entitlements, feature flags).** |
+| **Default Salt** | ⚠️ **Low:** Default salt is public in the open-source generator. | Prototyping and internal enums with no security sensitivity. |
+| **`seed: <int>`** | ⚠️ **Low:** 32-bit space ($2^{32} \approx 4.29 \times 10^9$) can be brute-forced. | Preventing accidental value collisions across enums. |
+| **`key: '<secret>'`** | 🛡️ **Preimage / Dictionary Resistant:** 128+ bit entropy makes offline hash-to-name dictionary reversal of hex constants infeasible (still pair with server-side enforcement). | **Production security-sensitive enums (roles, entitlements, feature flags).** |
 
 Generate a 24-character random URL-safe secret in your terminal:
 ```bash
@@ -636,7 +636,7 @@ dart run build_runner build --delete-conflicting-outputs
 
 ```dart
 // ┌─────────────────────────────┬──────────────────────────────────────────────┐
-// │  Standard Dart enum         │  stealth_enum (v3.0.0)                       │
+// │  Standard Dart enum         │  stealth_enum                                │
 // ├─────────────────────────────┼──────────────────────────────────────────────┤
 // │  role == UserRole.admin     │  role == UserRole.admin          (same ✓)   │
 // │  UserRole.values            │  UserRole.values                 (same ✓)   │
@@ -655,7 +655,7 @@ dart run build_runner build --delete-conflicting-outputs
 
 ## Generated Output
 
-Here is what `stealth_enum_generator` v3.0.0 produces in `security_clearance.g.dart`:
+Here is what `stealth_enum_generator` produces in `security_clearance.g.dart`:
 
 ```dart
 // GENERATED CODE - DO NOT MODIFY BY HAND
@@ -746,7 +746,7 @@ CONTROL_APK="old_release.apk" bash scripts/verify_aot_strings.sh --flutter /path
 Actual benchmark terminal output:
 ```text
 ╔══════════════════════════════════════════════════════════════╗
-║    stealth_enum — Empirical AOT String Removal Benchmark     ║
+║    stealth_enum - Empirical AOT String Removal Benchmark     ║
 ║       Side-by-Side Control (Standard Enum) vs @StealthEnum   ║
 ╚══════════════════════════════════════════════════════════════╝
 
@@ -784,7 +784,7 @@ Scanning stealth binary for private enum identifiers...
 ══════════════════════════════════════════════════════════════
 BENCHMARK RESULTS SUMMARY:
   • Control Target (Standard Enum) : LEAKED 2 identifier string(s) into binary
-  • Stealth Target (@StealthEnum)  : 0 LEAKS — all 9 identifiers erased
+  • Stealth Target (@StealthEnum)  : 0 LEAKS - all 9 identifiers erased
 ══════════════════════════════════════════════════════════════
 
 ✓ ALL EMPIRICAL AOT TESTS PASSED.
@@ -840,7 +840,7 @@ BENCHMARK RESULTS SUMMARY:
 
 - **Pure Extension Type:** Dart 3.3 `extension type` compiles directly to `int` with zero heap allocation and zero pointer indirection.
 - **Tree-Shaking:** Because the source enum is private and never instantiated, Dart AOT completely removes the original enum declaration, constructors, and string table from `libapp.so`.
-- **XOR Byte-Array String Protection:** When `generateName: true` or enhanced `String` fields are used, strings are encoded at build time into `const <int>[...]` UTF-16 XOR arrays keyed per constant via HMAC-SHA256 — leaving zero plain-text string literals in `pp.txt`.
+- **XOR Byte-Array String Protection:** When `generateName: true` or enhanced `String` fields are used, strings are encoded at build time into `const <int>[...]` UTF-16 XOR arrays keyed per constant via HMAC-SHA256, leaving zero plain-text string literals in `pp.txt`.
 - **Decompiler Neutralization:** Conventional decompilers (Blutter, Ghidra) see isolated 32-bit integer comparisons (`CMP W0, #0x7C06254C`) instead of sequential jump tables or plain-text anchors.
 - **Fail-Closed Security:** Wildcard branches throw `StateError('')` without leaking strings.
 

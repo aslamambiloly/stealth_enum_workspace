@@ -1,3 +1,7 @@
+## 3.0.3
+
+* **Documentation**: Standardized version references across the README (`v3.0+`, `v2.x → v3.x`, `^3.0.3`) and `llms.txt` to eliminate stale `v3.0.0` labels, and removed em dashes throughout the README for cleaner formatting.
+
 ## 3.0.2
 
 * **Documentation**: Added an upfront **Threat Model: What It Raises the Cost Of vs. What It Doesn't** section to the README and `llms.txt`, explicitly framing `stealth_enum` as a narrow static-analysis hardening layer and noting that client-side gates remain bypassable at runtime (e.g., via Frida) and require server-side enforcement.

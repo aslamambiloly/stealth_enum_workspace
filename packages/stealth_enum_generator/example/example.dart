@@ -3,11 +3,11 @@
 // 1. In your pubspec.yaml:
 //
 // dependencies:
-//   stealth_enum: ^3.0.2
+//   stealth_enum: ^3.0.3
 //
 // dev_dependencies:
 //   build_runner: ^2.4.0
-//   stealth_enum_generator: ^3.0.2
+//   stealth_enum_generator: ^3.0.3
 //
 // 2. In your Dart file:
 //
